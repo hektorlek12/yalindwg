@@ -1,0 +1,1239 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10222b">
+<title>Yalın – DWG Görüntüle, Düzenle, Ölç</title>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--glass:rgba(255,255,255,.84);--ink:#0f1720;--mute:#6a7686;--line:rgba(15,23,32,.09);--acc:#3b6cff;--acc2:#7a5cff;--fg:#16202b;--canvas:#fff;--danger:#e5484d;--shadow:0 8px 30px rgba(15,23,32,.16)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0e13;--card:#151a22;--glass:rgba(21,26,34,.84);--ink:#eef2f7;--mute:#8b97a7;--line:rgba(255,255,255,.1);--acc:#5b86ff;--acc2:#9b7bff;--fg:#e8edf4;--canvas:#0e1217;--shadow:0 8px 30px rgba(0,0,0,.55)}}
+:root[data-theme=dark]{--bg:#0b0e13;--card:#151a22;--glass:rgba(21,26,34,.84);--ink:#eef2f7;--mute:#8b97a7;--line:rgba(255,255,255,.1);--acc:#5b86ff;--acc2:#9b7bff;--fg:#e8edf4;--canvas:#0e1217;--shadow:0 8px 30px rgba(0,0,0,.55)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{position:fixed;inset:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible,label:focus-within,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+main{position:fixed;inset:0;background:var(--canvas)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid var(--line);box-shadow:var(--shadow)}
+#top{position:absolute;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 0;display:flex;align-items:center;gap:8px;pointer-events:none}
+#top>*{pointer-events:auto}
+.ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
+#ttl{margin:0 auto;max-width:calc(100% - 200px);padding:9px 16px;border-radius:999px;font-weight:650;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:10px;pointer-events:none}
+#empty h2{margin:0;font-size:20px}
+#empty p{margin:0 0 6px;color:var(--mute);max-width:30ch}
+#empty .row2{display:flex;gap:10px;pointer-events:auto}
+#dock{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#dock>*{pointer-events:auto}
+#st{align-self:center;max-width:100%;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:999px;font-size:13px;box-shadow:var(--shadow)}
+#st:empty{display:none}
+#panel{border-radius:22px;padding:8px;display:flex;flex-direction:column;gap:8px}
+#panel.min #chips,#panel.min #tools{display:none}
+#chips,#tools{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;align-items:center}
+#chips::-webkit-scrollbar,#tools::-webkit-scrollbar{display:none}
+.chip{padding:6px 12px;border-radius:999px;border:1px solid var(--line);font-size:13px;flex:none}
+.chip.on,.tb.on{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-color:transparent}
+.tb{padding:10px 15px;border-radius:13px;background:color-mix(in srgb,var(--ink) 7%,transparent);font-weight:550;flex:none}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);background:color-mix(in srgb,var(--ink) 7%,transparent);border-radius:15px;padding:3px}
+.tab{padding:9px 0;border-radius:12px;color:var(--mute);font-weight:650;font-size:14px}
+.tab.on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.18)}
+#scrim{position:fixed;inset:0;background:rgba(5,8,14,.45);opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
+#scrim.on{opacity:1;pointer-events:auto}
+#drawer{position:fixed;top:0;bottom:0;left:0;width:min(84vw,320px);background:var(--card);transform:translateX(-104%);transition:transform .25s;z-index:30;display:flex;flex-direction:column;gap:2px;padding:calc(env(safe-area-inset-top,0px) + 14px) 12px calc(env(safe-area-inset-bottom,0px) + 14px);box-shadow:var(--shadow)}
+#drawer.open{transform:none}
+.acct{display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:8px;border-radius:18px;text-align:left;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;background:linear-gradient(135deg,var(--acc),var(--acc2));flex:none}
+.who{min-width:0}.who b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who small{color:var(--mute)}
+.mi{position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 12px;border-radius:14px;font-size:16px}
+.mi:active{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.mi small{color:var(--mute);margin-left:auto}
+.mi.pri{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-weight:650;justify-content:center}
+.mi.out{color:var(--danger)}
+.sp{flex:1}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:78vh;background:var(--card);border-radius:24px 24px 0 0;transform:translateY(104%);transition:transform .25s;z-index:40;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:var(--shadow)}
+#sheet.open{transform:none}
+.grab{width:40px;height:4px;border-radius:4px;background:var(--line);margin:8px auto 0}
+.sh{display:flex;justify-content:space-between;align-items:center;padding:10px 18px 6px}
+.sh b{font-size:18px}.sh button{color:var(--acc);font-weight:600;padding:6px}
+#shB{overflow:auto;padding:0 10px 14px}
+.emp{text-align:center;color:var(--mute);padding:26px 16px;display:flex;flex-direction:column;gap:14px;align-items:center}
+.sum{color:var(--mute);font-size:13px;padding:4px 8px 8px}
+.fi,.row{display:flex;align-items:center;gap:10px;padding:8px;border-radius:14px}
+.fi .m{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left}
+.fi .t{min-width:0}.fi .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.fi .t small{color:var(--mute)}
+.badge{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent);flex:none}
+.del{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--danger);flex:none}
+.del:active{background:color-mix(in srgb,var(--danger) 14%,transparent)}
+.row.act{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.row input{width:20px;height:20px;accent-color:var(--acc);flex:none}
+.sw{width:14px;height:14px;border-radius:4px;flex:none;border:1px solid var(--line)}
+.row .n{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:6px 2px}
+.row small{color:var(--acc);font-weight:600}
+.big{display:block;width:100%;padding:15px;border-radius:16px;font-size:16px;font-weight:650;border:1px solid var(--line);text-align:center}
+.big.pri{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border:0}
+.big.sm{padding:11px 22px;width:auto;font-size:15px}
+.lnk{padding:10px;color:var(--acc);font-weight:600}
+#busy{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:color-mix(in srgb,var(--canvas) 78%,transparent);backdrop-filter:blur(3px);z-index:9;text-align:center;padding:24px;font-weight:600}
+.spin{width:44px;height:44px;border-radius:50%;border:4px solid var(--line,#8884);border-top-color:#5e7bff;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+#msg{position:absolute;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 66px);background:var(--card);border:1px solid var(--danger);border-radius:14px;padding:11px 14px;display:none;box-shadow:var(--shadow);z-index:5}
+/* karşılama */
+#welcome{position:fixed;inset:0;z-index:60;background:#0a0f1c;color:#fff;display:flex;align-items:center;justify-content:center;overflow:auto;padding:24px}
+.wbg{position:absolute;inset:0;background:radial-gradient(70% 45% at 50% 0%,rgba(59,108,255,.5),transparent 70%),linear-gradient(rgba(255,255,255,.055) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,rgba(255,255,255,.055) 1px,transparent 1px) 0 0/32px 32px}
+.wv{position:relative;width:min(88vw,380px);display:flex;flex-direction:column;gap:12px}
+#wHome{text-align:center;align-items:center}
+.logo{width:76px;height:76px;margin-bottom:6px;filter:drop-shadow(0 10px 24px rgba(59,108,255,.55))}
+#wHome h1{margin:0;font-size:34px;letter-spacing:-.5px}
+#wHome p{margin:0 0 18px;color:rgba(255,255,255,.72);max-width:30ch}
+#wHome .big,#wForm .big{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.22);color:#fff}
+#wHome .big.pri,#wForm .big.pri{background:linear-gradient(135deg,#3b6cff,#7a5cff);border:0}
+#wHome .lnk,#wForm .lnk{color:rgba(255,255,255,.78)}
+#wForm h2{margin:6px 0 2px;font-size:26px}
+#wForm label{display:block;font-weight:600;font-size:14px;color:rgba(255,255,255,.85)}
+#wForm input{display:block;width:100%;margin-top:6px;padding:14px;font:inherit;font-size:16px;color:#fff;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.22);border-radius:14px}
+#am{min-height:1.3em;margin:0;color:#ffd27a;font-size:14px}
+#wForm .lnk{align-self:flex-start;padding-left:0}
+#wForm #sw,#wForm #fg{align-self:center}
+select{font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%;margin-top:6px}
+.fld{display:block;font-weight:600;margin:12px 8px}
+@media (prefers-reduced-motion:reduce){#drawer,#sheet,#scrim{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <canvas id="c"></canvas>
+  <div id="top">
+    <button id="menu" class="ib glass" aria-label="Menü"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+    <div id="ttl" class="glass">Yalın</div>
+    <button id="un" class="ib glass" aria-label="Geri al"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+    <button id="re" class="ib glass" aria-label="İleri al"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+  </div>
+  <div id="empty"><h2>Bir çizim aç</h2><p>DWG ya da DXF dosyası seç, ya da boş bir çizimle başla.</p>
+    <div class="row2"><button id="e1" class="big pri sm">Dosya aç</button><button id="e2" class="big sm glass">Yeni çizim</button></div></div>
+  <div id="msg"></div>
+  <div id="busy"><div class="spin"></div><div id="busyT"></div></div>
+  <div id="dock">
+    <div id="st"></div>
+    <div id="panel" class="glass"><div id="chips"></div><div id="tools"></div><div id="tabs"></div></div>
+  </div>
+</main>
+<div id="scrim"></div>
+<nav id="drawer" aria-label="Menü">
+  <button id="acct" class="acct"><span id="av" class="av">M</span><span class="who"><b id="an">Misafir</b><small id="as">Giriş yap veya kayıt ol</small></span></button>
+  <label class="mi">Dosya aç<input id="f" type="file" accept=".dwg,.dxf"></label>
+  <button class="mi" id="new">Yeni çizim</button>
+  <button class="mi" id="fb">Dosyalarım <small>bulut</small></button>
+  <button class="mi" id="ly">Katmanlar</button>
+  <button class="mi" id="set">Ayarlar <small id="uSm">mm</small></button>
+  <button class="mi" id="fit">Ekrana sığdır</button>
+  <button class="mi" id="th">Açık / koyu tema</button>
+  <div class="sp"></div>
+  <button class="mi pri" id="si">Giriş yap / Kayıt ol</button>
+  <button class="mi out" id="so">Çıkış yap</button>
+</nav>
+<section id="sheet" aria-live="polite"><div class="grab"></div><div class="sh"><b id="shT"></b><button id="shX">Kapat</button></div><div id="shB"></div></section>
+<section id="welcome" hidden>
+  <div class="wbg"></div>
+  <div class="wv" id="wHome">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b6cff"/><stop offset="1" stop-color="#8a5cff"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#lg)"/><path d="M16 44V20h8M48 20v24h-8" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><path d="M20 44L44 20" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="20" cy="44" r="4" fill="#fff"/><circle cx="44" cy="20" r="4" fill="#fff"/></svg>
+    <h1>Yalın</h1>
+    <p>DWG çizimlerini telefonunda aç, düzenle ve ölç. Dosyaların bulutta yedekte kalsın.</p>
+    <button id="wIn" class="big pri">Giriş yap</button>
+    <button id="wUp" class="big">Kayıt ol</button>
+    <button id="wGuest" class="lnk">Misafir olarak devam et</button>
+  </div>
+  <form class="wv" id="wForm" hidden>
+    <button type="button" id="wBack" class="lnk">‹ Geri</button>
+    <h2 id="at">Giriş yap</h2>
+    <label>E-posta<input id="em" type="email" autocomplete="email" required></label>
+    <label>Şifre<input id="pw" type="password" minlength="6" required></label>
+    <p id="am"></p>
+    <button type="submit" id="go" class="big pri">Giriş yap</button>
+    <button type="button" id="sw" class="lnk"></button>
+    <button type="button" id="fg" class="lnk">Şifremi unuttum</button>
+  </form>
+</section>
+
+<script type="module">
+const VER = '0.9.0';
+const BASE = 'https://cdn.jsdelivr.net/npm/@mlightcad/libredwg-web@' + VER;
+const $ = id => document.getElementById(id);
+const cv = $('c'), ctx = cv.getContext('2d');
+let prims = [], layers = new Map([['0',{on:true,color:7}]]), view = {s:1,x:0,y:0}, bounds = null, dpr = 1;
+let hist = [], redo = [], sel = new Set(), tool = null, tp = [], hover = null, keep = null, active = '0';
+let snapOn = true, orthoOn = false, lib = null, mod = null;
+const UF = {'mm':1,'cm':10,'m':1000,'in':25.4,'ft':304.8}, UN = {'mm':'mm','cm':'cm','m':'m','in':'inç','ft':'ft'}, UINS = {1:'in',2:'ft',4:'mm',5:'cm',6:'m'};
+let drawUnit = 'mm', showUnit = 'mm', dec = 2;
+try { const u = JSON.parse(localStorage.getItem('cb_units') || '{}'); if (UF[u.d]) drawUnit = u.d; if (UF[u.s]) showUnit = u.s; if (u.n >= 0 && u.n <= 4) dec = u.n; } catch(_){}
+const saveUnits = () => { try { localStorage.setItem('cb_units', JSON.stringify({d:drawUnit, s:showUnit, n:dec})); } catch(_){} };
+const lenF = () => UF[drawUnit] / UF[showUnit];
+const fmtL = v => (v*lenF()).toLocaleString('tr-TR',{maximumFractionDigits:dec}) + ' ' + UN[showUnit];
+const fmtA = v => (v*lenF()*lenF()).toLocaleString('tr-TR',{maximumFractionDigits:dec}) + ' ' + UN[showUnit] + '²';
+
+/* ---------- renk ---------- */
+const ACI = {1:'#ff453a',2:'#ffd60a',3:'#30d158',4:'#64d2ff',5:'#5e9cff',6:'#ff6bd6',8:'#8e8e93',9:'#c7c7cc'};
+const aci = i => { i = Math.abs(i|0); return (!i||i===7||i===256) ? 'fg' : (ACI[i] || `hsl(${(i*37)%360} 70% 55%)`); };
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* ---------- geometri ---------- */
+const I = [1,0,0,1,0,0];
+const T = (m,x,y) => [m[0]*x+m[2]*y+m[4], m[1]*x+m[3]*y+m[5]];
+const mul = (a,b) => [a[0]*b[0]+a[2]*b[1], a[1]*b[0]+a[3]*b[1], a[0]*b[2]+a[2]*b[3], a[1]*b[2]+a[3]*b[3], a[0]*b[4]+a[2]*b[5]+a[4], a[1]*b[4]+a[3]*b[5]+a[5]];
+const ang = a => (Math.abs(a) > 6.3 ? a*Math.PI/180 : a);
+function arcPts(cx,cy,rx,ry,rot,a0,a1,n){
+  while (a1 <= a0) a1 += Math.PI*2;
+  const out = [], k = Math.max(8, Math.ceil(n*(a1-a0)/(Math.PI*2))), cr = Math.cos(rot), sr = Math.sin(rot);
+  for (let i=0;i<=k;i++){ const t=a0+(a1-a0)*i/k, px=rx*Math.cos(t), py=ry*Math.sin(t); out.push([cx+px*cr-py*sr, cy+px*sr+py*cr]); }
+  return out;
+}
+const fmt = v => v.toLocaleString('tr-TR',{maximumFractionDigits:3});
+const vis = p => { const L = layers.get(p.layer); return !L || L.on; };
+
+function cleanText(s){
+  return String(s == null ? '' : s)
+    .replace(/\\\\/g,'\u0001').replace(/\\([{}])/g,'$1')
+    .replace(/\\P/g,'\n').replace(/\\~/g,' ')
+    .replace(/\\U\+([0-9A-Fa-f]{4})/g,(_,h) => String.fromCharCode(parseInt(h,16)))
+    .replace(/\\S([^;]*);/g,(_,t) => t.replace(/[\^#]/g,'/'))
+    .replace(/\\[fFHhCcQqWwTtAa][^;]*;/g,'')
+    .replace(/\\[LlOoKk]/g,'')
+    .replace(/[{}]/g,'')
+    .replace(/%%[cC]/g,'Ø').replace(/%%[dD]/g,'°').replace(/%%[pP]/g,'±').replace(/%%[uUoO]/g,'')
+    .replace(/\u0001/g,'\\');
+}
+function bulgeTo(out, p, q, b){
+  if (!b){ out.push(q); return; }
+  const dx = q[0]-p[0], dy = q[1]-p[1], d = Math.hypot(dx,dy);
+  if (!d){ out.push(q); return; }
+  const th = 4*Math.atan(b), off = (d/2)*(1-b*b)/(2*b), r = Math.hypot(off, d/2);
+  const cx = (p[0]+q[0])/2 - dy/d*off, cy = (p[1]+q[1])/2 + dx/d*off, a0 = Math.atan2(p[1]-cy, p[0]-cx);
+  const k = Math.max(2, Math.ceil(Math.abs(th)/0.12));
+  for (let i=1;i<k;i++){ const a = a0 + th*i/k; out.push([cx+r*Math.cos(a), cy+r*Math.sin(a)]); }
+  out.push(q);
+}
+function polyPts(vs, closed, mir){
+  const P = vs.map(v => [mir ? -v.x : v.x, v.y]), out = [];
+  if (!P.length) return out;
+  out.push(P[0]);
+  for (let i=0;i<P.length-1;i++) bulgeTo(out, P[i], P[i+1], mir ? -(vs[i].bulge||0) : (vs[i].bulge||0));
+  if (closed && P.length > 2){ const b = vs[P.length-1].bulge || 0; if (b) bulgeTo(out, P[P.length-1], P[0], mir ? -b : b); }
+  return out;
+}
+function nurbs(deg, knots, cps, wts, samples){
+  const n = cps.length;
+  if (n < 2 || !knots || knots.length < n+deg+1 || deg < 1) return cps.map(p => [p.x,p.y]);
+  const t0 = knots[deg], t1 = knots[n], out = [];
+  for (let s=0;s<=samples;s++){
+    const t = s === samples ? t1 - 1e-9 : t0 + (t1-t0)*s/samples;
+    let k = deg; while (k < n-1 && knots[k+1] <= t) k++;
+    const d = [];
+    for (let j=0;j<=deg;j++){ const c = cps[k-deg+j], w = (wts && wts[k-deg+j]) || 1; d.push([c.x*w, c.y*w, w]); }
+    for (let r=1;r<=deg;r++) for (let j=deg;j>=r;j--){
+      const i = j+k-deg, den = knots[i+deg-r+1]-knots[i], al = den ? (t-knots[i])/den : 0;
+      d[j] = [(1-al)*d[j-1][0]+al*d[j][0], (1-al)*d[j-1][1]+al*d[j][1], (1-al)*d[j-1][2]+al*d[j][2]];
+    }
+    const q = d[deg]; out.push([q[0]/q[2], q[1]/q[2]]);
+  }
+  return out;
+}
+const entCol = (e, inh) => { const c = e.colorIndex; if (c === 0) return inh ? inh.col : 'L'; return (c > 0 && c < 256) ? c : 'L'; };
+function addText(src, p, m, layer, col, o){
+  const s = cleanText(src.text); if (!p || !s.trim()) return;
+  const lines = s.split('\n'), sc = Math.hypot(m[0],m[1]) || 1, rot = (o.rot||0) + Math.atan2(m[1],m[0]);
+  const h = (o.h || 1) * sc, step = h * 1.67, total = (lines.length-1)*step + h;
+  const off = o.row === 1 ? total/2 : o.row === 2 ? total : 0;
+  const cr = Math.cos(rot), sr = Math.sin(rot), q = T(m, p.x, p.y);
+  lines.forEach((ln, i) => {
+    if (!ln) return;
+    const ly = off - i*step;
+    prims.push({k:'t', x:q[0] - ly*sr, y:q[1] + ly*cr, h, s:ln, rot, layer, col, ta:o.ta||'left', tb:o.tb||'alphabetic'});
+  });
+}
+function hatchLoops(h){
+  const loops = [];
+  for (const bp of (h.boundaryPaths || [])){
+    let pts = [];
+    if (bp.vertices){ pts = polyPts(bp.vertices, true, false); }
+    else for (const ed of (bp.edges || [])){
+      if (ed.type === 1) pts.push([ed.start.x,ed.start.y],[ed.end.x,ed.end.y]);
+      else if (ed.type === 2){
+        let a0 = ang(ed.startAngle||0), a1 = ang(ed.endAngle||0);
+        if (ed.isCCW === false){ const t = a0; a0 = Math.PI*2 - a1; a1 = Math.PI*2 - t; const arc = arcPts(ed.center.x,ed.center.y,ed.radius,ed.radius,0,a0,a1,90); arc.reverse(); pts.push(...arc.map(p => [p[0], 2*ed.center.y - p[1]]).map((p,i,a) => p)); continue; }
+        pts.push(...arcPts(ed.center.x,ed.center.y,ed.radius,ed.radius,0,a0,a1,90));
+      } else if (ed.type === 3){
+        const rx = Math.hypot(ed.end.x, ed.end.y), ratio = ed.lengthOfMinorAxis <= 1 ? ed.lengthOfMinorAxis : ed.lengthOfMinorAxis/rx;
+        pts.push(...arcPts(ed.center.x,ed.center.y,rx,rx*ratio,Math.atan2(ed.end.y,ed.end.x),ang(ed.startAngle||0),ang(ed.endAngle||Math.PI*2),90));
+      } else if (ed.type === 4){
+        const cps = ed.controlPoints || [];
+        if (cps.length > 1) pts.push(...nurbs(ed.degree||3, ed.knots, cps, cps.map(c => c.weight||1), Math.max(24, cps.length*8)));
+        else pts.push(...(ed.fitDatum||[]).map(p => [p.x,p.y]));
+      }
+    }
+    if (pts.length > 2) loops.push(pts);
+  }
+  return loops;
+}
+function addEntity(e, m, depth, blocks, inh){
+  if (!e || e.isVisible === false) return;
+  let layer = e.layer || '0'; if (layer === '0' && inh && inh.layer) layer = inh.layer;
+  const col = entCol(e, inh);
+  const mir = e.extrusionDirection && e.extrusionDirection.z < 0;
+  const push = (pts, closed, extra) => { if (pts.length > 1) prims.push(Object.assign({k:'p', pts: pts.map(p => T(m,p[0],p[1])), closed, layer, col}, extra)); };
+  switch (e.type) {
+    case 'LINE': push([[e.startPoint.x,e.startPoint.y],[e.endPoint.x,e.endPoint.y]]); break;
+    case 'LWPOLYLINE': case 'POLYLINE': case 'POLYLINE2D': case 'POLYLINE3D':
+      push(polyPts(e.vertices||[], !!(e.flag & 1) || e.closed === true, mir), !!(e.flag & 1) || e.closed === true); break;
+    case 'CIRCLE': push(arcPts(mir ? -e.center.x : e.center.x,e.center.y,e.radius,e.radius,0,0,Math.PI*2,120), true); break;
+    case 'ARC': {
+      let a0 = ang(e.startAngle||0), a1 = ang(e.endAngle||0);
+      if (mir){ const t = a0; a0 = Math.PI - a1; a1 = Math.PI - t; }
+      push(arcPts(mir ? -e.center.x : e.center.x,e.center.y,e.radius,e.radius,0,a0,a1,120)); break; }
+    case 'ELLIPSE': {
+      const mx = e.majorAxisEndPoint.x, my = e.majorAxisEndPoint.y, rx = Math.hypot(mx,my), ry = rx*(e.axisRatio||1);
+      const full = e.startAngle == null || (e.endAngle - e.startAngle) >= 6.28 || e.endAngle === e.startAngle;
+      push(arcPts(e.center.x,e.center.y,rx,ry,Math.atan2(my,mx), full?0:e.startAngle, full?Math.PI*2:e.endAngle, 100), full); break; }
+    case 'SPLINE': {
+      const cps = e.controlPoints || [];
+      if (cps.length > 1 && e.knots && e.knots.length >= cps.length + (e.degree||3) + 1) push(nurbs(e.degree||3, e.knots, cps, e.weights, Math.max(30, cps.length*10)));
+      else push((e.fitPoints && e.fitPoints.length > 1 ? e.fitPoints : cps).map(p => [p.x,p.y]));
+      break; }
+    case 'SOLID': case 'TRACE': case '3DFACE': {
+      const c = ['firstCorner','secondCorner','thirdCorner','fourthCorner'].map(k => e[k]).filter(Boolean);
+      if (c.length === 4 && (e.type !== '3DFACE' || true)) c.splice(2,2,c[3],c[2]);
+      push(c.map(p => [p.x,p.y]), true, e.type === '3DFACE' ? null : {fill:1}); break; }
+    case 'POINT': { const q = T(m, e.position.x, e.position.y); prims.push({k:'d', x:q[0], y:q[1], layer, col}); break; }
+    case 'LEADER': push((e.vertices||[]).map(p => [p.x,p.y])); break;
+    case 'HATCH': {
+      const fill = e.solidFill === 1 ? 1 : 2;
+      for (const lp of hatchLoops(e)) push(lp, true, {fill, hatch:1});
+      break; }
+    case 'TEXT': {
+      const ha = e.halign || 0, va = e.valign || 0, al = (ha || va) && e.endPoint && (e.endPoint.x || e.endPoint.y);
+      const p = al ? e.endPoint : e.startPoint;
+      addText(e, p, m, layer, col, {h:e.textHeight, rot:ang(e.rotation||0), ta: (ha === 1 || ha === 4) ? 'center' : ha === 2 ? 'right' : 'left', tb: ha === 4 ? 'middle' : ['alphabetic','bottom','middle','top'][va] || 'alphabetic'});
+      break; }
+    case 'ATTRIB': {
+      if (e.flags & 1) break;
+      const t = e.text && typeof e.text === 'object' ? e.text : e, ha = t.halign || 0, va = t.valign || 0;
+      const ap = e.alignmentPoint && (e.alignmentPoint.x || e.alignmentPoint.y) ? e.alignmentPoint : null;
+      addText(t, (ha || va) && ap ? ap : t.startPoint, m, layer, col, {h:t.textHeight, rot:ang(t.rotation||0), ta: (ha === 1 || ha === 4) ? 'center' : ha === 2 ? 'right' : 'left', tb: ha === 4 ? 'middle' : ['alphabetic','bottom','middle','top'][va] || 'alphabetic'});
+      break; }
+    case 'MTEXT': {
+      const d = e.direction, rot = d && (d.x || d.y) ? Math.atan2(d.y, d.x) : ang(e.rotation||0), ap = e.attachmentPoint || 1;
+      addText(e, e.insertionPoint, m, layer, col, {h:e.textHeight, rot, ta:['left','center','right'][(ap-1)%3], row:Math.floor((ap-1)/3) === 0 ? 0 : Math.floor((ap-1)/3) === 1 ? 1 : 2, tb:'top'});
+      break; }
+    case 'MULTILEADER': {
+      const p = e.textAnchor || e.contentBasePosition;
+      if (e.textContent && p) addText({text:e.textContent}, p, m, layer, col, {h:e.textHeight || 2.5, rot:0, tb:'top'});
+      break; }
+    case 'DIMENSION': {
+      const b = blocks && blocks.get(e.name); if (!b || depth > 6) break;
+      for (const c of (b.entities||[])) addEntity(c, m, depth+1, blocks, {layer, col});
+      break; }
+    case 'INSERT': {
+      if (depth > 6 || !blocks) break;
+      const b = blocks.get(e.name); if (!b || !b.entities) break;
+      const p = e.insertionPoint || {x:0,y:0}, sx = e.xScale || 1, sy = e.yScale || 1, r = ang(e.rotation || 0);
+      const cr = Math.cos(r), sr = Math.sin(r), bp = b.basePoint || {x:0,y:0};
+      const cols = Math.max(1, e.columnCount|0), rows = Math.max(1, e.rowCount|0), total = Math.min(cols*rows, 2500);
+      const sub = {layer, col};
+      for (let i=0;i<total;i++){
+        const ci = i % cols, ri = Math.floor(i/cols);
+        const ox = ci*(e.columnSpacing||0), oy = ri*(e.rowSpacing||0);
+        const mm = mul(m, mul([cr*sx, sr*sx, -sr*sy, cr*sy, p.x + ox*cr - oy*sr, p.y + ox*sr + oy*cr], [1,0,0,1,-bp.x,-bp.y]));
+        for (const c of b.entities) addEntity(c, mm, depth+1, blocks, sub);
+      }
+      for (const a of (e.attribs||[])) addEntity(a, m, depth, blocks, null);
+      break; }
+  }
+}
+function blocksOf(db){
+  const map = new Map();
+  for (const b of ((db.tables && db.tables.BLOCK_RECORD && db.tables.BLOCK_RECORD.entries) || [])){
+    if (b && b.name && !/^\*(model|paper)_space/i.test(b.name)) map.set(b.name, b);
+  }
+  return map;
+}
+
+/* ---------- mesaj / durum ---------- */
+const status = t => $('st').textContent = t;
+let noteT = 0;
+function friendly(err, fallback){
+  const m = String((err && err.message) || err || '').toLowerCase();
+  if (/wasm|aborted|import|module|fetch|network|load failed|failed to/.test(m)) return 'Çizim motoru yüklenemedi. İnternetini kontrol edip tekrar dene.';
+  if (/permission denied|row-level|jwt|not authorized|unauthorized/.test(m)) return 'Bu işlem için izin yok. Çıkış yapıp tekrar giriş yapmayı dene.';
+  if (/okunamad|boş/.test(m)) return 'Bu dosya açılamadı. Dosya bozuk ya da desteklenmeyen bir sürümde olabilir.';
+  return fallback || 'Bir sorun oluştu. Tekrar dene.';
+}
+function busy(t){ const b = $('busy'); if (!b) return; $('busyT').textContent = t || ''; b.style.display = t ? 'flex' : 'none'; }
+function note(t){ const m = $('msg'); m.textContent = t; m.style.display = t ? 'block' : 'none'; clearTimeout(noteT); if (t) noteT = setTimeout(() => { m.style.display = 'none'; }, 7000); }
+
+/* ---------- dosya aç ---------- */
+let curName = '';
+async function ensureLib(){
+  if (lib) return;
+  busy('Çizim motoru hazırlanıyor… (ilk açılışta biraz sürebilir)');
+  const U = 'https://unpkg.com/@mlightcad/libredwg-web@' + VER;
+  let last = null;
+  for (const [m, w] of [['./engine/dist/libredwg-web.js','./engine/wasm'], [BASE + '/+esm', BASE + '/wasm'], [U + '/dist/libredwg-web.js', U + '/wasm']]){
+    try { mod = await import(m); lib = await mod.LibreDwg.create(w); return; } catch (e) { last = e; console.error(e); }
+  }
+  throw last;
+}
+
+function parseDXF(txt){
+  const L = txt.split(/\r?\n/), recs = []; let r = null;
+  for (let i=0;i+1<L.length;i+=2){
+    const c = parseInt(L[i],10), v = L[i+1].trim();
+    if (c === 0){ r = {t:v, g:[]}; recs.push(r); } else if (r) r.g.push([c,v]);
+  }
+  const get = (r,c) => { const x = r.g.find(p => p[0]===c); return x ? x[1] : undefined; };
+  const num = (r,c,d=0) => { const v = get(r,c); return v === undefined ? d : parseFloat(v); };
+  const all = (r,c) => r.g.filter(p => p[0]===c).map(p => parseFloat(p[1]));
+  const col = r => { const c = get(r,62); const n = c === undefined ? 256 : parseInt(c,10); return n > 0 && n < 256 ? n : 'L'; };
+  let sec = '', poly = null;
+  const add = (r, pts, closed) => { if (pts.length > 1) prims.push({k:'p', pts, closed, layer:get(r,8)||'0', col:col(r)}); };
+  for (const r of recs){
+    if (r.t === 'SECTION'){ sec = get(r,2) || ''; continue; }
+    if (r.t === 'ENDSEC'){ sec = ''; continue; }
+    if (sec === 'TABLES' && r.t === 'LAYER'){
+      const n = get(r,2);
+      if (n){ const c = parseInt(get(r,62)||'7',10); layers.set(n,{on: c >= 0 && !(parseInt(get(r,70)||'0',10) & 1), color:c}); }
+      continue;
+    }
+    if (sec !== 'ENTITIES') continue;
+    switch (r.t){
+      case 'LINE': add(r, [[num(r,10),num(r,20)],[num(r,11),num(r,21)]], false); break;
+      case 'LWPOLYLINE': { const xs = all(r,10), ys = all(r,20); add(r, xs.map((x,i) => [x, ys[i]]), (num(r,70)&1) === 1); break; }
+      case 'POLYLINE': poly = {r, pts:[], closed:(num(r,70)&1) === 1}; break;
+      case 'VERTEX': if (poly) poly.pts.push([num(r,10),num(r,20)]); break;
+      case 'SEQEND': if (poly){ add(poly.r, poly.pts, poly.closed); poly = null; } break;
+      case 'CIRCLE': add(r, arcPts(num(r,10),num(r,20),num(r,40),num(r,40),0,0,Math.PI*2,120), true); break;
+      case 'ARC': add(r, arcPts(num(r,10),num(r,20),num(r,40),num(r,40),0,num(r,50)*Math.PI/180,num(r,51)*Math.PI/180,120), false); break;
+      case 'TEXT': case 'MTEXT': {
+        const s = get(r,1);
+        if (s) prims.push({k:'t', x:num(r,10), y:num(r,20), h:num(r,40,1), s:s.replace(/\\P/g,' ').replace(/\\[A-Za-z][^;]*;/g,'').replace(/[{}]/g,''), rot:num(r,50)*Math.PI/180, layer:get(r,8)||'0', col:col(r)});
+        break; }
+    }
+  }
+}
+
+async function loadFile(name, buf, fromCloud, rowId){
+  note('');
+  const oldP = prims, oldL = layers;
+  busy('“' + name + '” açılıyor…'); await new Promise(r => setTimeout(r, 40));
+  try {
+    status('“' + name + '” okunuyor…');
+    prims = []; layers = new Map();
+    if (/\.dxf$/i.test(name)) parseDXF(new TextDecoder().decode(buf));
+    else {
+      await ensureLib(); busy('“' + name + '” okunuyor…'); await new Promise(r => setTimeout(r, 30));
+      const dwg = lib.dwg_read_data(buf, mod.Dwg_File_Type.DWG);
+      if (!dwg) throw new Error('okunamadı');
+      const db = lib.convert(dwg);
+      { const iu = db.header && (db.header.INSUNITS ?? db.header.insunits); if (UINS[iu]) { drawUnit = UINS[iu]; unitsChanged(); } }
+      const lt = (db.tables && db.tables.LAYER && db.tables.LAYER.entries) || [];
+      for (const l of lt) layers.set(l.name, {on: !(l.off || l.frozen || l.colorIndex < 0), color: l.colorIndex});
+      const blocks = blocksOf(db);
+      for (const e of (db.entities || [])) { if (e.isInPaperSpace) continue; try { addEntity(e, I, 0, blocks, null); } catch(_){} }
+    }
+    if (!layers.has('0')) layers.set('0',{on:true,color:7});
+    for (const p of prims) if (!layers.has(p.layer)) layers.set(p.layer, {on:true, color:7});
+    for (const p of prims) if (p.col === 'L') p.col = (layers.get(p.layer) || {}).color;
+    if (!prims.length) throw new Error('boş');
+  } catch (err) {
+    prims = oldP; layers = oldL;
+    console.error(err);
+    note(friendly(err, 'Dosya açılamadı. Dosya bozuk ya da desteklenmeyen bir sürümde olabilir.'));
+    status('Açılamadı.'); busy(''); return;
+  }
+  busy('');
+  hist = []; redo = []; sel = new Set(); tp = []; keep = null; active = '0'; curName = name; setTitle();
+  buildLayerList(); $('empty').style.display = 'none'; closeAll(); fit();
+  status(name + ' · ' + prims.length + ' öğe · ' + layers.size + ' katman');
+  cloudDirty = false; clearTimeout(cloudT); persist(); rememberFile(name, buf);
+  if (user){
+    if (fromCloud) touch(rowId);
+    else if (autoBak) backup(name, buf, /\.dxf$/i.test(name) ? 'dxf' : 'dwg', false);
+  } else if (!fromCloud && cloudReady) status(name + ' açıldı. Yedeklenmesi için giriş yap.');
+}
+$('f').addEventListener('change', async ev => {
+  const file = ev.target.files[0]; ev.target.value = ''; if (!file) return;
+  if (!/\.(dwg|dxf)$/i.test(file.name)) { note('Yalnızca .dwg ve .dxf dosyaları açılıyor.'); return; }
+  loadFile(file.name, await file.arrayBuffer(), false);
+});
+
+/* ---------- hesap + bulut yedek (Supabase) ---------- */
+const SUPABASE_URL = 'https://dtkdeosusrqdwbagqezg.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_q5s_pUNDaNBwVWNKSMU_Kg_LVz5d9m_';
+const SB_VER = '2.45.4', TBL = 'cizimbak_dosyalar', BKT = 'cizimbak';
+const LS = { get(k,d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(_){ return d; } }, set(k,v){ try { localStorage.setItem(k, String(v)); } catch(_){} } };
+let keepDays = Math.max(0, parseInt(LS.get('cb_keep', 365), 10) || 0), areaAuto = LS.get('cb_area', 'manual'), autoBak = LS.get('cb_autobak', '1') === '1';
+let localList = [], pendingQ = [], syncing = false;
+const cloudReady = !SUPABASE_URL.startsWith('BURAYA') && !SUPABASE_KEY.startsWith('BURAYA');
+let sb = null, user = null, mode = 'in', fileList = null, sheetKind = null, decided = false;
+const kb = n => n > 1048576 ? (n/1048576).toFixed(1) + ' MB' : Math.max(1,Math.round(n/1024)) + ' KB';
+const guest = () => { try { return localStorage.getItem('cb_guest') === '1'; } catch(_) { return false; } };
+const setGuest = v => { try { v ? localStorage.setItem('cb_guest','1') : localStorage.removeItem('cb_guest'); } catch(_) {} };
+const authErr = m => /invalid login/i.test(m) ? 'E-posta veya şifre hatalı.' : /already registered/i.test(m) ? 'Bu e-posta zaten kayıtlı. Giriş yap.' : /email not confirmed/i.test(m) ? 'E-postanı henüz onaylamadın. Gelen kutundaki bağlantıya dokun.' : /at least 6/i.test(m) ? 'Şifre en az 6 karakter olmalı.' : /rate limit/i.test(m) ? 'Çok fazla deneme. Biraz sonra tekrar dene.' : m;
+function setTitle(){ $('ttl').textContent = curName || 'Yalın'; }
+
+/* menü + alt panel */
+function openDrawer(){ closeSheet(); $('drawer').classList.add('open'); $('scrim').classList.add('on'); }
+function closeDrawer(){ $('drawer').classList.remove('open'); if (!sheetKind) $('scrim').classList.remove('on'); }
+function closeSheet(){ sheetKind = null; $('sheet').classList.remove('open'); if (!$('drawer').classList.contains('open')) $('scrim').classList.remove('on'); }
+function closeAll(){ sheetKind = null; $('drawer').classList.remove('open'); $('sheet').classList.remove('open'); $('scrim').classList.remove('on'); }
+function showSheet(k){ sheetKind = k; closeDrawer(); renderSheet(); $('sheet').classList.add('open'); $('scrim').classList.add('on'); }
+function renderSheet(){ if (sheetKind === 'files') renderFiles(); else if (sheetKind === 'layers') renderLayers(); else if (sheetKind === 'units') renderUnits(); }
+
+/* karşılama + giriş */
+function showWelcome(view){ closeAll(); $('welcome').hidden = false; wView(view || 'home'); }
+function hideWelcome(){ $('welcome').hidden = true; }
+let gotFile = false;
+function decideWelcome(){ if (!user && !guest() && !gotFile) showWelcome('home'); }
+function renderForm(){
+  const inn = mode === 'in';
+  $('at').textContent = inn ? 'Giriş yap' : 'Kayıt ol'; $('go').textContent = inn ? 'Giriş yap' : 'Kayıt ol';
+  $('sw').textContent = inn ? 'Hesabın yok mu? Kayıt ol' : 'Hesabın var mı? Giriş yap';
+  $('pw').autocomplete = inn ? 'current-password' : 'new-password'; $('fg').hidden = !inn;
+  $('am').textContent = cloudReady ? '' : 'Hesap sistemi henüz kurulmadı. Şimdilik misafir olarak devam edebilirsin.';
+}
+function wView(v){ $('wHome').hidden = v !== 'home'; $('wForm').hidden = v === 'home'; if (v !== 'home'){ mode = v; renderForm(); } }
+$('wIn').onclick = () => wView('in'); $('wUp').onclick = () => wView('up'); $('wBack').onclick = () => wView('home');
+$('wGuest').onclick = () => { setGuest(true); hideWelcome(); };
+$('sw').onclick = () => { mode = mode === 'in' ? 'up' : 'in'; renderForm(); };
+$('wForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!sb){ $('am').textContent = cloudReady ? 'Hesap sistemi yükleniyor, birazdan tekrar dene.' : 'Hesap sistemi henüz kurulmadı. Misafir olarak devam edebilirsin.'; return; }
+  const email = $('em').value.trim(), password = $('pw').value; $('am').textContent = 'Bekle…'; $('go').disabled = true;
+  try {
+    if (mode === 'in'){
+      const { error } = await sb.auth.signInWithPassword({email, password}); if (error) throw error;
+      status('Giriş yapıldı.'); $('pw').value = '';
+    } else {
+      const { data, error } = await sb.auth.signUp({email, password, options:{emailRedirectTo: location.origin + location.pathname}});
+      if (error) throw error;
+      if (data.session){ status('Kayıt tamamlandı.'); $('pw').value = ''; }
+      else $('am').textContent = 'Onay bağlantısı e-postana gönderildi. Bağlantıya dokunduktan sonra buradan giriş yap.';
+    }
+  } catch (err) { $('am').textContent = authErr(err.message || String(err)); }
+  $('go').disabled = false;
+});
+$('fg').onclick = async () => {
+  const email = $('em').value.trim(); if (!email) { $('am').textContent = 'Önce e-postanı yaz.'; return; }
+  if (!sb) return;
+  const { error } = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname});
+  $('am').textContent = error ? authErr(error.message) : 'Şifre yenileme bağlantısı e-postana gönderildi.';
+};
+async function newPass(){
+  const p = prompt('Yeni şifreni yaz (en az 6 karakter):'); if (!p) return;
+  const { error } = await sb.auth.updateUser({password:p});
+  note(error ? authErr(error.message) : 'Şifren güncellendi.');
+}
+async function initCloud(){
+  if (!cloudReady) return;
+  try {
+    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@' + SB_VER + '/+esm');
+    sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+    const { data } = await sb.auth.getSession();
+    setUser(data.session && data.session.user);
+    sb.auth.onAuthStateChange((ev, s) => setTimeout(() => { setUser(s && s.user); if (ev === 'PASSWORD_RECOVERY') newPass(); }, 0));
+  } catch (e) { console.error(e); status('Hesap sistemi yüklenemedi. İnternetini kontrol et.'); }
+}
+function setUser(u){
+  user = u || null;
+  $('av').textContent = user ? user.email[0].toUpperCase() : 'M';
+  $('an').textContent = user ? user.email : 'Misafir';
+  $('as').textContent = user ? 'Bulut yedekleme açık' : 'Giriş yap veya kayıt ol';
+  $('so').hidden = !user; $('si').hidden = !!user;
+  if (user){ hideWelcome(); refreshFiles(); pruneCloud(); syncQ(); } else { fileList = null; renderSheet(); }
+}
+
+/* bulut dosyaları */
+async function backup(name, buf, kind, replace, quiet, fromQ){
+  if (!sb || !user) return false;
+  if (!navigator.onLine){ if (!fromQ) addQ({type:'file', name, kind, replace: !!replace}); if (!quiet) note('İnternet yok. Bağlanınca otomatik yedeklenecek.'); return false; }
+  try {
+    const size = buf.byteLength, blob = new Blob([buf]);
+    const { data: ex, error: e0 } = await sb.from(TBL).select('id,path,size').eq('name',name).eq('kind',kind).order('opened_at',{ascending:false}).limit(1);
+    if (e0) throw e0;
+    const row = ex && ex[0], now = new Date().toISOString();
+    if (row && (replace || row.size === size)){
+      if (replace){ const u = await sb.storage.from(BKT).upload(row.path, blob, {upsert:true, contentType:'application/octet-stream'}); if (u.error) throw u.error; }
+      await sb.from(TBL).update({opened_at:now, size}).eq('id', row.id);
+      if (!quiet) status(replace ? 'Buluta kaydedildi: ' + name : 'Dosya zaten yedekli, listede en üste alındı.');
+    } else {
+      const path = user.id + '/' + Date.now() + '_' + name.replace(/[^\w.\-]+/g,'_');
+      const u = await sb.storage.from(BKT).upload(path, blob, {contentType:'application/octet-stream'}); if (u.error) throw u.error;
+      const ins = await sb.from(TBL).insert({name, path, size, kind});
+      if (ins.error){ await sb.storage.from(BKT).remove([path]); throw ins.error; }
+      if (!quiet) status('Buluta yedeklendi: ' + name + ' (' + kb(size) + ')');
+    }
+    refreshFiles(); return true;
+  } catch (e) {
+    console.error(e);
+    if (!fromQ && /network|fetch|failed to|timeout/i.test(String((e && e.message) || e))){ addQ({type:'file', name, kind, replace: !!replace}); if (!quiet) note('Bağlantı kesildi. Bağlanınca otomatik yedeklenecek.'); }
+    else if (!quiet) note(friendly(e, 'Yedekleme yapılamadı.'));
+    return false;
+  }
+}
+async function loadQ(){ try { pendingQ = (await idbGet('queue')) || []; } catch(_){} }
+function addQ(it){ if (!pendingQ.some(x => x.type === it.type && x.name === it.name)) pendingQ.push(it); idbSet('queue', pendingQ).catch(() => {}); }
+async function syncQ(){
+  if (!sb || !user || !navigator.onLine || !pendingQ.length || syncing) return;
+  syncing = true; let did = 0;
+  try {
+    for (const it of pendingQ.slice()){
+      let ok = false;
+      if (it.type === 'file'){ const r = await idbGet('f:' + it.name); ok = !r || await backup(it.name, r.buf, it.kind, it.replace, true, true); }
+      else { const sn = await idbGet('last'); ok = !sn || await backup((sn.name || 'cizim').replace(/\.\w+$/,'') + '.dxf', new TextEncoder().encode(toDXF(sn.prims, new Map(sn.layers))).buffer, 'dxf', true, true, true); }
+      if (ok){ pendingQ = pendingQ.filter(x => x !== it); did++; }
+    }
+    await idbSet('queue', pendingQ);
+    if (did) status('Bekleyen ' + did + ' dosya buluta gönderildi.');
+  } catch (e) { console.error(e); } finally { syncing = false; }
+}
+async function pruneCloud(){
+  if (!keepDays) return;
+  try {
+    const cut = new Date(Date.now() - keepDays*864e5).toISOString();
+    if (sb && user && navigator.onLine){
+      const { data } = await sb.from(TBL).select('id,path').lt('opened_at', cut).limit(200);
+      if (data && data.length){ await sb.storage.from(BKT).remove(data.map(r => r.path)); await sb.from(TBL).delete().in('id', data.map(r => r.id)); if (sheetKind === 'files') refreshFiles(); }
+    }
+  } catch (e) { console.error(e); }
+}
+/* telefondaki son açılanlar (internetsiz de görünür) */
+async function loadLocal(){
+  try {
+    let l = (await idbGet('recent')) || [];
+    if (keepDays){ const lim = Date.now() - keepDays*864e5, old = l.filter(r => r.t < lim); for (const o of old) await idbSet('f:' + o.name, null); l = l.filter(r => r.t >= lim); await idbSet('recent', l); }
+    localList = l;
+  } catch(_){}
+}
+async function rememberFile(name, buf){
+  try {
+    const kind = /\.dxf$/i.test(name) ? 'dxf' : 'dwg', now = Date.now();
+    await idbSet('f:' + name, {buf, size: buf.byteLength, t: now});
+    const l = localList.filter(r => r.name !== name); l.unshift({name, size: buf.byteLength, t: now, kind});
+    while (l.length > 20){ const o = l.pop(); await idbSet('f:' + o.name, null); }
+    localList = l; await idbSet('recent', l);
+    if (sheetKind === 'files') renderFiles();
+  } catch(_){}
+}
+async function openLocal(it){
+  const r = await idbGet('f:' + it.name).catch(() => null);
+  if (!r){ note('Dosya telefonda bulunamadı.'); return; }
+  loadFile(it.name, r.buf, !!it.cloud, it.cloud && it.cloud.id);
+}
+async function touch(id){ if (sb && user && id){ await sb.from(TBL).update({opened_at:new Date().toISOString()}).eq('id',id); refreshFiles(); } }
+async function saveCloud(){
+  if (!prims.length) return status('Kaydedilecek çizim yok.');
+  if (!user) return showWelcome('home');
+  const name = (curName || 'cizim').replace(/\.\w+$/,'') + '.dxf';
+  await backup(name, new TextEncoder().encode(toDXF()).buffer, 'dxf', true);
+}
+/* ---------- otomatik kayıt + son çizimi geri aç ---------- */
+const idb = () => new Promise((res, rej) => { const r = indexedDB.open('yalin', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function idbSet(k, v){ const d = await idb(); return new Promise((res, rej) => { const t = d.transaction('kv','readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => { d.close(); res(); }; t.onerror = () => rej(t.error); }); }
+async function idbGet(k){ const d = await idb(); return new Promise((res, rej) => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => { d.close(); res(q.result); }; q.onerror = () => rej(q.error); }); }
+let saveT = null, cloudT = null, cloudDirty = false;
+function markDirty(){ cloudDirty = true; clearTimeout(saveT); saveT = setTimeout(persist, 1000); clearTimeout(cloudT); cloudT = setTimeout(cloudAuto, 15000); }
+async function persist(){
+  clearTimeout(saveT);
+  if (!prims.length) return;
+  try { await idbSet('last', {name: curName, prims, layers: [...layers], active, drawUnit, t: Date.now()}); } catch (e) { console.error(e); }
+}
+function cloudAuto(){
+  clearTimeout(cloudT);
+  if (!cloudDirty) return;
+  cloudDirty = false;
+  if (!user || !sb || !prims.length || !autoBak) return;
+  if (!navigator.onLine){ addQ({type:'last'}); return; }
+  const name = (curName || 'cizim').replace(/\.\w+$/,'') + '.dxf';
+  backup(name, new TextEncoder().encode(toDXF()).buffer, 'dxf', true, true, true).then(ok => { if (!ok) addQ({type:'last'}); });
+}
+function flushSave(){ if (!prims.length) return; persist(); cloudAuto(); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+addEventListener('pagehide', flushSave);
+async function restoreLast(){
+  let snap = null;
+  try { snap = await idbGet('last'); } catch (_) {}
+  if (!snap || !snap.prims || !snap.prims.length) return false;
+  prims = snap.prims; layers = new Map(snap.layers || []);
+  if (!layers.has('0')) layers.set('0',{on:true,color:7});
+  hist = []; redo = []; sel = new Set(); tp = []; keep = null;
+  active = layers.has(snap.active) ? snap.active : '0'; curName = snap.name || '';
+  if (snap.drawUnit && UF[snap.drawUnit]){ drawUnit = snap.drawUnit; unitsChanged(); }
+  setTitle(); buildLayerList(); $('empty').style.display = 'none'; closeAll(); fit();
+  status('Son düzenlediğin çizim açıldı: ' + (curName || 'çizim'));
+  return true;
+}
+/* ---------- Android: WhatsApp vb. uygulamalardan “Birlikte aç / Paylaş” ---------- */
+const getNP = () => { const C = window.Capacitor; if (!C) return null; try { return (C.Plugins && C.Plugins.Yalin) || (C.registerPlugin ? C.registerPlugin('Yalin') : null); } catch (_) { return null; } };
+let incomingBusy = false;
+async function checkIncoming(){
+  const NP = getNP(); if (!NP || incomingBusy) return false;
+  incomingBusy = true;
+  try {
+    const p = await NP.pending();
+    if (!p || !p.name || !p.size) return false;
+    status('“' + p.name + '” alınıyor…');
+    const out = new Uint8Array(p.size); let off = 0;
+    while (off < p.size){
+      const r = await NP.read({offset: off, length: 786432});
+      if (!r || !r.n) break;
+      const bin = atob(r.data);
+      for (let i = 0; i < bin.length; i++) out[off + i] = bin.charCodeAt(i);
+      off += r.n;
+    }
+    await NP.clear();
+    let name = p.name;
+    if (!/\.(dwg|dxf)$/i.test(name)){
+      if (String.fromCharCode(out[0], out[1], out[2], out[3]) === 'AC10') name += '.dwg';
+      else if (/SECTION/.test(new TextDecoder().decode(out.subarray(0, 400)))) name += '.dxf';
+      else { note('Yalnızca .dwg ve .dxf dosyaları açılıyor.'); return false; }
+    }
+    gotFile = true; hideWelcome();
+    await loadFile(name, out.buffer, false);
+    return true;
+  } catch (e) { console.error(e); note(friendly(e, 'Dosya alınamadı.')); return false; }
+  finally { incomingBusy = false; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkIncoming(); });
+try { const NP0 = getNP(); if (NP0 && NP0.addListener) NP0.addListener('fileIncoming', () => checkIncoming()); } catch (_) {}
+async function openLatestCloud(){
+  if (!user) return;
+  await refreshFiles();
+  if (fileList && fileList[0]) openCloud(fileList[0]);
+}
+async function refreshFiles(){
+  if (!sb || !user) return;
+  const { data, error } = await sb.from(TBL).select('id,name,path,size,kind,opened_at').order('opened_at',{ascending:false}).limit(50);
+  if (error){ note(friendly(error, 'Dosya listesi alınamadı.')); return; }
+  fileList = data; if (sheetKind === 'files') renderFiles();
+}
+async function openCloud(f){
+  status('“' + f.name + '” buluttan indiriliyor…');
+  const { data, error } = await sb.storage.from(BKT).download(f.path);
+  if (error){ note(friendly(error, 'Dosya indirilemedi. İnternetini kontrol et.')); return; }
+  loadFile(f.name, await data.arrayBuffer(), true, f.id);
+}
+async function delCloud(f){
+  if (!confirm('“' + f.name + '” buluttan silinsin mi? Bu işlem geri alınamaz.')) return;
+  const a = await sb.storage.from(BKT).remove([f.path]);
+  if (a.error){ note(friendly(a.error, 'Dosya silinemedi.')); return; }
+  const b = await sb.from(TBL).delete().eq('id', f.id);
+  if (b.error){ note(friendly(b.error, 'Dosya silinemedi.')); return; }
+  status('Dosya buluttan silindi.'); refreshFiles();
+}
+const TRASH = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+async function delItem(it){
+  if (!confirm('“' + it.name + '” silinsin mi? Bu işlem geri alınamaz.')) return;
+  if (it.cloud && sb && user){
+    const a = await sb.storage.from(BKT).remove([it.cloud.path]); if (a.error){ note(friendly(a.error, 'Dosya silinemedi.')); return; }
+    const b = await sb.from(TBL).delete().eq('id', it.cloud.id); if (b.error){ note(friendly(b.error, 'Dosya silinemedi.')); return; }
+  }
+  if (it.local){ await idbSet('f:' + it.name, null).catch(() => {}); localList = localList.filter(r => r.name !== it.name); await idbSet('recent', localList).catch(() => {}); }
+  status('Dosya silindi.'); if (user) refreshFiles(); else renderFiles();
+}
+function renderFiles(){
+  $('shT').textContent = 'Son açılanlar'; const b = $('shB'); b.textContent = '';
+  const empty = (t, label, fn) => {
+    const d = document.createElement('div'); d.className = 'emp'; const p = document.createElement('span'); p.textContent = t; d.append(p);
+    if (label){ const x = document.createElement('button'); x.className = 'big pri sm'; x.textContent = label; x.onclick = fn; d.append(x); }
+    b.append(d);
+  };
+  const map = new Map();
+  for (const l of localList) map.set(l.name, {name:l.name, size:l.size, t:l.t, kind:l.kind, local:true});
+  if (user && fileList) for (const f of fileList){ const t = new Date(f.opened_at).getTime(), o = map.get(f.name); if (o){ o.cloud = f; o.t = Math.max(o.t, t); } else map.set(f.name, {name:f.name, size:f.size, t, kind:f.kind, cloud:f}); }
+  const items = [...map.values()].sort((a,c) => c.t - a.t);
+  if (!items.length) return empty(user ? (fileList ? 'Henüz dosya yok. Açtığın her DWG ya da DXF burada listelenir.' : 'Yükleniyor…') : 'Henüz dosya açmadın. Açtığın dosyalar burada listelenir. Buluta yedeklemek için giriş yap.', user ? null : 'Giriş yap', () => showWelcome('home'));
+  const sum = document.createElement('div'); sum.className = 'sum'; sum.textContent = items.length + ' dosya' + (user ? (navigator.onLine ? '' : ' · çevrimdışı') : ' · yedek için giriş yap'); b.append(sum);
+  for (const f of items){
+    const it = document.createElement('div'); it.className = 'fi';
+    const m = document.createElement('button'); m.className = 'm'; m.onclick = () => f.local ? openLocal(f) : openCloud(f.cloud);
+    const bd = document.createElement('span'); bd.className = 'badge'; bd.textContent = (f.kind || 'dwg').toUpperCase();
+    const t = document.createElement('span'); t.className = 't';
+    const nm = document.createElement('b'); nm.textContent = f.name;
+    const sm = document.createElement('small'); sm.textContent = kb(f.size) + ' · ' + new Date(f.t).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short'}) + (f.cloud ? ' · ☁' : '');
+    t.append(nm, sm); m.append(bd, t);
+    const d = document.createElement('button'); d.className = 'del'; d.setAttribute('aria-label', f.name + ' dosyasını sil'); d.innerHTML = TRASH; d.onclick = () => delItem(f);
+    it.append(m, d); b.append(it);
+  }
+}
+function renderUnits(){
+  $('shT').textContent = 'Ayarlar'; const b = $('shB'); b.textContent = '';
+  const head = t => { const h = document.createElement('div'); h.className = 'sum'; h.style.marginTop = '14px'; h.textContent = t; b.append(h); };
+  const field = (label, val, opts, fn) => {
+    const l = document.createElement('label'); l.className = 'fld'; l.textContent = label;
+    const sl = document.createElement('select');
+    for (const [v,t] of opts){ const o = document.createElement('option'); o.value = v; o.textContent = t; if (String(v) === String(val)) o.selected = true; sl.append(o); }
+    sl.onchange = () => { fn(sl.value); saveUnits(); unitsChanged(); };
+    l.append(sl); b.append(l);
+  };
+  head('Ölçü');
+  const U = Object.keys(UF).map(k => [k, UN[k]]);
+  field('Çizim birimi (çizimdeki 1 birim neye eşit)', drawUnit, U, v => drawUnit = v);
+  field('Gösterim birimi (ölçümler bu birimle yazılır)', showUnit, U, v => showUnit = v);
+  field('Ondalık basamak', dec, [0,1,2,3,4].map(n => [n, String(n)]), v => dec = +v);
+  field('Alan ölçümünde otomatik bitir', areaAuto, [['manual','Kapalı (Bitir ile)'],['tri','3. noktada (üçgen)'],['quad','4. noktada (dörtgen)']], v => { areaAuto = v; LS.set('cb_area', v); });
+  const n1 = document.createElement('p'); n1.className = 'sum'; n1.textContent = 'Ölçümler yanlış görünüyorsa “Çizim birimi”ni değiştir.'; b.append(n1);
+  head('Yedekleme');
+  const tg = document.createElement('label'); tg.className = 'fld'; tg.textContent = 'Otomatik buluta yedekle';
+  const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = autoBak; cb.style.cssText = 'width:22px;height:22px;margin-left:auto';
+  cb.onchange = () => { autoBak = cb.checked; LS.set('cb_autobak', autoBak ? '1' : '0'); if (autoBak) syncQ(); };
+  tg.style.display = 'flex'; tg.style.alignItems = 'center'; tg.append(cb); b.append(tg);
+  const nf = document.createElement('label'); nf.className = 'fld'; nf.textContent = 'Eski dosyalar şu kadar günden sonra silinsin (0 = hiç silme)';
+  const ni = document.createElement('input'); ni.type = 'number'; ni.min = '0'; ni.max = '3650'; ni.inputMode = 'numeric'; ni.value = keepDays;
+  ni.onchange = () => { keepDays = Math.max(0, Math.min(3650, parseInt(ni.value, 10) || 0)); ni.value = keepDays; LS.set('cb_keep', keepDays); loadLocal(); pruneCloud(); status(keepDays ? 'Dosyalar ' + keepDays + ' gün saklanacak.' : 'Dosyalar silinmeyecek.'); };
+  nf.append(ni); b.append(nf);
+  const n2 = document.createElement('p'); n2.className = 'sum'; n2.textContent = 'İnternet yokken yapılan değişiklikler telefonda saklanır, bağlanınca buluta gönderilir.'; b.append(n2);
+}
+function unitsChanged(){ $('uSm').textContent = UN[showUnit]; buildChips(); }
+function buildLayerList(){ if (sheetKind === 'layers') renderLayers(); }
+function renderLayers(){
+  $('shT').textContent = 'Katmanlar'; const b = $('shB'); b.textContent = ''; const fg = css('--fg');
+  const add = document.createElement('button'); add.className = 'lnk'; add.textContent = '+ Yeni katman';
+  add.onclick = () => { const n = (prompt('Yeni katman adı:') || '').trim(); if (!n) return; if (!layers.has(n)) layers.set(n,{on:true,color:7}); active = n; renderLayers(); status('Aktif katman: ' + n); };
+  b.append(add);
+  for (const [name, L] of [...layers].sort((a,c) => a[0].localeCompare(c[0],'tr'))){
+    const row = document.createElement('div'); row.className = 'row' + (name === active ? ' act' : '');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = L.on; cb.setAttribute('aria-label', name + ' görünür');
+    cb.onchange = () => { L.on = cb.checked; draw(); markDirty(); };
+    const sw = document.createElement('i'); sw.className = 'sw'; const c = aci(L.color); sw.style.background = c === 'fg' ? fg : c;
+    const nm = document.createElement('button'); nm.className = 'n'; nm.textContent = name;
+    nm.onclick = () => { active = name; renderLayers(); status('Aktif katman: ' + name); };
+    row.append(cb, sw, nm);
+    if (name === active){ const s = document.createElement('small'); s.textContent = 'aktif'; row.append(s); }
+    b.append(row);
+  }
+}
+
+$('new').onclick = () => {
+  closeAll(); if (prims.length && !confirm('Mevcut çizim silinsin mi?')) return;
+  prims = []; layers = new Map([['0',{on:true,color:7}]]); hist = []; redo = []; sel = new Set(); tp = []; keep = null; active = '0';
+  curName = ''; setTitle(); idbSet('last', null).catch(() => {}); bounds = [0,0,100,100]; buildLayerList(); $('empty').style.display = 'none'; fit(); status('Boş çizim hazır. “Çiz” sekmesinden başla.');
+};
+
+/* ---------- görünüm ---------- */
+function bboxOf(p){
+  if (p.b) return p.b;
+  if (p.k === 'p'){ let a=1e300,b=1e300,c=-1e300,d=-1e300; for (const q of p.pts){ if(q[0]<a)a=q[0]; if(q[0]>c)c=q[0]; if(q[1]<b)b=q[1]; if(q[1]>d)d=q[1]; } return p.b = [a,b,c,d]; }
+  if (p.k === 't') return p.b = [p.x, p.y, p.x + p.s.length*p.h*0.6, p.y + p.h];
+  return p.b = [p.x, p.y, p.x, p.y];
+}
+function computeBounds(){
+  const bs = prims.map(bboxOf).filter(b => isFinite(b[0]+b[1]+b[2]+b[3]));
+  if (!bs.length) return;
+  const q = (arr, f) => { arr.sort((x,y) => x-y); return arr[Math.min(arr.length-1, Math.max(0, Math.floor(arr.length*f)))]; };
+  const cx = bs.map(b => (b[0]+b[2])/2), cy = bs.map(b => (b[1]+b[3])/2);
+  const x0 = q(cx.slice(),.01), x1 = q(cx.slice(),.99), y0 = q(cy.slice(),.01), y1 = q(cy.slice(),.99);
+  const mx = (x1-x0)*0.6 + 1, my = (y1-y0)*0.6 + 1;
+  let a=1e300,b=1e300,c=-1e300,d=-1e300;
+  for (const k of bs){
+    const mxc = (k[0]+k[2])/2, myc = (k[1]+k[3])/2;
+    if (mxc < x0-mx || mxc > x1+mx || myc < y0-my || myc > y1+my) continue;
+    if(k[0]<a)a=k[0]; if(k[2]>c)c=k[2]; if(k[1]<b)b=k[1]; if(k[3]>d)d=k[3];
+  }
+  if (a <= c) bounds = [a,b,c,d];
+}
+function resize(){
+  dpr = window.devicePixelRatio || 1;
+  const r = cv.getBoundingClientRect();
+  cv.width = Math.max(1, r.width*dpr); cv.height = Math.max(1, r.height*dpr);
+  draw();
+}
+function fit(){
+  if (prims.length) computeBounds();
+  if (!bounds) return;
+  const r = cv.getBoundingClientRect(), w = bounds[2]-bounds[0] || 1, h = bounds[3]-bounds[1] || 1;
+  const top = 70, bot = ($('dock').offsetHeight || 140) + 16, ah = Math.max(80, r.height - top - bot);
+  view.s = Math.min(r.width/w, ah/h) * 0.9;
+  view.x = r.width/2 - (bounds[0]+w/2)*view.s;
+  view.y = top + ah/2 + (bounds[1]+h/2)*view.s;
+  draw();
+}
+const toScr = (x,y) => [x*view.s+view.x, -y*view.s+view.y];
+const toWld = (x,y) => [(x-view.x)/view.s, -(y-view.y)/view.s];
+
+function pathOf(p, cw, ch){
+  const pts = p.pts, n = pts.length, sc = view.s, vx = view.x, vy = view.y;
+  const b = bboxOf(p), x0 = b[0]*sc+vx, x1 = b[2]*sc+vx, y0 = -b[3]*sc+vy, y1 = -b[1]*sc+vy;
+  if (x1<0||x0>cw||y1<0||y0>ch) return false;
+  if (x1-x0 < 0.7 && y1-y0 < 0.7) return false;
+  let lx = pts[0][0]*sc+vx, ly = -pts[0][1]*sc+vy;
+  ctx.moveTo(lx,ly);
+  for (let i=1;i<n;i++){
+    const x = pts[i][0]*sc+vx, y = -pts[i][1]*sc+vy;
+    if (i < n-1 && Math.abs(x-lx) + Math.abs(y-ly) < 0.6) continue;
+    ctx.lineTo(x,y); lx = x; ly = y;
+  }
+  if (p.closed) ctx.closePath();
+  return true;
+}
+let lastFont = '';
+function drawText(t, cw, ch){
+  const px = t.h*view.s; if (px < 4.5 || px > 400) return;
+  const x = t.x*view.s+view.x, y = -t.y*view.s+view.y; if (x<-300||x>cw+300||y<-300||y>ch+300) return;
+  ctx.save(); ctx.translate(x,y); if (t.rot) ctx.rotate(-t.rot);
+  ctx.textAlign = t.ta || 'left'; ctx.textBaseline = t.tb || 'alphabetic';
+  ctx.font = px.toFixed(1) + 'px system-ui,sans-serif'; ctx.fillText(t.s,0,0); ctx.restore();
+}
+let gcache = null;
+function groupsFor(fg){
+  let sig = fg + '|'; for (const [n,L] of layers) if (!L.on) sig += n + ',';
+  if (gcache && gcache.prims === prims && gcache.sig === sig && gcache.n === prims.length) return gcache.map;
+  const map = new Map();
+  for (const p of prims){
+    if (!vis(p)) continue;
+    let c = typeof p.col === 'string' && p.col[0] === '#' ? p.col : aci(p.col); if (c === 'fg') c = fg;
+    let g = map.get(c); if (!g){ g = {lines:[], fills:[], soft:[], texts:[], dots:[]}; map.set(c, g); }
+    if (p.k === 'p'){ if (p.fill === 1) g.fills.push(p); else if (p.fill === 2) g.soft.push(p); g.lines.push(p); }
+    else if (p.k === 't') g.texts.push(p); else g.dots.push(p);
+  }
+  gcache = {prims, sig, n:prims.length, map}; return map;
+}
+function preview(){
+  if (!tp.length) return null;
+  const h = hover || tp[tp.length-1], a = tp[0];
+  if (tool === 'rect' || tool === 'areaRect') return {pts:[a,[h[0],a[1]],h,[a[0],h[1]]], closed:true};
+  if (tool === 'circle') { const r = Math.hypot(h[0]-a[0],h[1]-a[1]); return {pts:arcPts(a[0],a[1],r,r,0,0,Math.PI*2,120), closed:true}; }
+  if (['line','pline','dist','area','areaTri','angle'].includes(tool)) return {pts:[...tp,h], closed:(tool === 'area' || tool === 'areaTri') && tp.length >= 2};
+  return null;
+}
+function draw(){
+  const W = cv.width, H = cv.height;
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,W,H);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const fg = css('--fg') || '#000', cw = W/dpr, ch = H/dpr, groups = groupsFor(fg);
+  ctx.lineWidth = 1; ctx.lineJoin = 'round'; ctx.setLineDash([]);
+  for (const [c, g] of groups){
+    ctx.strokeStyle = c; ctx.fillStyle = c;
+    if (g.fills.length){ ctx.beginPath(); for (const p of g.fills) pathOf(p, cw, ch); ctx.fill(); }
+    if (g.soft.length){ ctx.globalAlpha = 0.16; ctx.beginPath(); for (const p of g.soft) pathOf(p, cw, ch); ctx.fill(); ctx.globalAlpha = 1; }
+    if (g.lines.length){ ctx.beginPath(); for (const p of g.lines) pathOf(p, cw, ch); ctx.stroke(); }
+    for (const p of g.dots){ const x = p.x*view.s+view.x, y = -p.y*view.s+view.y; if (x>-5&&x<cw+5&&y>-5&&y<ch+5) ctx.fillRect(x-1.2,y-1.2,2.4,2.4); }
+    for (const p of g.texts) drawText(p, cw, ch);
+  }
+  const hi = '#ff9f0a';
+  ctx.strokeStyle = hi; ctx.fillStyle = hi; ctx.lineWidth = 2.5;
+  ctx.beginPath(); for (const p of sel) if (p.k === 'p') pathOf(p, cw, ch); ctx.stroke();
+  for (const p of sel){ if (p.k === 't') drawText(p, cw, ch); else if (p.k === 'd'){ const x = p.x*view.s+view.x, y = -p.y*view.s+view.y; ctx.fillRect(x-3,y-3,6,6); } }
+  ctx.lineWidth = 2;
+  const pv = preview();
+  if (pv){ ctx.setLineDash([6,5]); ctx.beginPath(); pathOf(pv, cw, ch); ctx.stroke(); ctx.setLineDash([]); }
+  if (keep){ ctx.beginPath(); pathOf({pts:keep.pts, closed:keep.closed}, cw, ch); ctx.stroke(); }
+  for (const q of (keep ? keep.pts : tp)){ const s = toScr(q[0],q[1]); ctx.beginPath(); ctx.arc(s[0],s[1],5,0,7); ctx.fill(); }
+}
+/* hareket sırasında son görüntüyü kaydır/yakınlaştır, durunca gerçek çizimi yap */
+let snapC = null, snapView = null, gest = false, gestT = 0, fastQ = 0;
+function moveView(){
+  if (!gest){
+    gest = true;
+    if (!snapC) snapC = document.createElement('canvas');
+    snapC.width = cv.width; snapC.height = cv.height; snapC.getContext('2d').drawImage(cv,0,0); snapView = {...view};
+  }
+  if (!fastQ) fastQ = requestAnimationFrame(() => { fastQ = 0; fastDraw(); });
+  clearTimeout(gestT); gestT = setTimeout(() => { gest = false; draw(); }, 130);
+}
+function fastDraw(){
+  const W = cv.width, H = cv.height, k = view.s/snapView.s;
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,W,H);
+  ctx.setTransform(dpr*k,0,0,dpr*k, dpr*(view.x - snapView.x*k), dpr*(view.y - snapView.y*k));
+  ctx.drawImage(snapC, 0, 0, W/dpr, H/dpr);
+}
+
+/* ---------- geri al / ileri al ---------- */
+function commit(next){ hist.push(prims); if (hist.length > 60) hist.shift(); redo = []; prims = next; draw(); markDirty(); }
+function undo(){ if (!hist.length) return status('Geri alınacak işlem yok.'); redo.push(prims); prims = hist.pop(); sel = new Set(); draw(); markDirty(); }
+function redoIt(){ if (!redo.length) return status('İleri alınacak işlem yok.'); hist.push(prims); prims = redo.pop(); sel = new Set(); draw(); markDirty(); }
+$('un').onclick = undo; $('re').onclick = redoIt;
+
+/* ---------- seçme / yakalama ---------- */
+function segDist(px,py,a,b){
+  const dx=b[0]-a[0], dy=b[1]-a[1], l=dx*dx+dy*dy;
+  let t = l ? ((px-a[0])*dx+(py-a[1])*dy)/l : 0; t = Math.max(0,Math.min(1,t));
+  return Math.hypot(px-a[0]-t*dx, py-a[1]-t*dy);
+}
+function hit(sx,sy){
+  let best = null, bd = 14;
+  for (const p of prims){
+    if (!vis(p)) continue;
+    if (p.k !== 'p'){ const s = toScr(p.x,p.y), d = Math.hypot(s[0]-sx, s[1]-sy); if (d < bd){ bd = d; best = p; } continue; }
+    { const b = bboxOf(p), mx = 16/view.s; if (sx < b[0]*view.s+view.x-16 || sx > b[2]*view.s+view.x+16 || sy < -b[3]*view.s+view.y-16 || sy > -b[1]*view.s+view.y+16) continue; }
+    const sp = p.pts.map(q => toScr(q[0],q[1])), n = sp.length;
+    for (let i=0;i<n-1+(p.closed?1:0);i++){
+      const d = segDist(sx,sy,sp[i],sp[(i+1)%n]); if (d < bd){ bd = d; best = p; }
+    }
+  }
+  return best;
+}
+function snap(sx,sy){
+  const last = tp[tp.length-1];
+  if (snapOn){
+    let best = null, bd = 18*18;
+    for (const p of prims){
+      if (p.k !== 'p' || !vis(p)) continue;
+      { const b = bboxOf(p); if (sx < b[0]*view.s+view.x-20 || sx > b[2]*view.s+view.x+20 || sy < -b[3]*view.s+view.y-20 || sy > -b[1]*view.s+view.y+20) continue; }
+      const n = p.pts.length;
+      for (let i=0;i<n;i++){
+        const q = p.pts[i], s = toScr(q[0],q[1]), d = (s[0]-sx)**2+(s[1]-sy)**2;
+        if (d < bd){ bd = d; best = q; }
+        if (i < n-1 || p.closed){
+          const r = p.pts[(i+1)%n], mq = [(q[0]+r[0])/2,(q[1]+r[1])/2], ms = toScr(mq[0],mq[1]), md = (ms[0]-sx)**2+(ms[1]-sy)**2;
+          if (md < bd){ bd = md; best = mq; }
+        }
+      }
+    }
+    if (best) return best;
+  }
+  const w = toWld(sx,sy);
+  if (orthoOn && last){ return Math.abs(w[0]-last[0]) > Math.abs(w[1]-last[1]) ? [w[0], last[1]] : [last[0], w[1]]; }
+  return w;
+}
+
+/* ---------- işlemler ---------- */
+const mk = (pts, closed) => ({k:'p', pts, closed, layer:active, col:7});
+function xf(p, f, dr, ds){
+  if (p.k === 't'){ const q = f([p.x,p.y]); return {...p, b:null, x:q[0], y:q[1], rot:p.rot+(dr||0), h:p.h*(ds||1)}; }
+  if (p.k === 'd'){ const q = f([p.x,p.y]); return {...p, b:null, x:q[0], y:q[1]}; }
+  return {...p, b:null, pts: p.pts.map(f)};
+}
+function applyToSel(f, dr, ds, keepOld){
+  if (!sel.size) return;
+  const made = [...sel].map(p => xf(p,f,dr,ds));
+  commit(keepOld ? [...prims, ...made] : prims.filter(p => !sel.has(p)).concat(made));
+  sel = new Set(made);
+}
+const perim = (pts, closed) => { let t = 0; for (let i=0;i<pts.length-(closed?0:1);i++){ const q = pts[(i+1)%pts.length]; t += Math.hypot(q[0]-pts[i][0], q[1]-pts[i][1]); } return t; };
+function area(pts){ let a=0; for (let i=0;i<pts.length;i++){ const p=pts[i], q=pts[(i+1)%pts.length]; a += p[0]*q[1]-q[0]*p[1]; } return Math.abs(a)/2; }
+function finish(){
+  if (tool === 'pline' && tp.length >= 2) { commit([...prims, mk(tp.slice(), false)]); tp = []; status('Çoklu çizgi eklendi.'); }
+  else if (tool === 'area' && tp.length >= 3){
+    let per = 0; for (let i=0;i<tp.length;i++){ const q = tp[(i+1)%tp.length]; per += Math.hypot(q[0]-tp[i][0], q[1]-tp[i][1]); }
+    keep = {pts:tp.slice(), closed:true}; status('Alan: ' + fmtA(area(tp)) + ' · Çevre: ' + fmtL(per)); tp = [];
+  } else status('Bitirmek için yeterli nokta yok.');
+  draw();
+}
+function cancel(){ tp = []; hover = null; keep = null; draw(); status(tool ? 'İptal edildi.' : 'Hazır.'); }
+
+const HINT = {
+  select:'Nesneye dokun: seç / seçimi kaldır.', move:'Taşı: başlangıç noktasına, sonra hedefe dokun.', copy:'Kopyala: başlangıç noktasına, sonra hedefe dokun.',
+  rotate:'Döndür: dönme merkezine dokun.', scale:'Ölçekle: sabit noktaya dokun.',
+  line:'Çizgi: başlangıç ve bitiş noktasına dokun.', pline:'Çoklu çizgi: noktalara dokun, sonra “Bitir”.', rect:'Dikdörtgen: iki köşeye dokun.',
+  circle:'Daire: merkeze, sonra yarıçap noktasına dokun.', text:'Yazı: yerleştireceğin noktaya dokun.',
+  dist:'Mesafe: iki noktaya dokun.', area:'Alan: köşelere dokun, sonra “Bitir”.', areaRect:'Dikdörtgen alan: iki karşı köşeye dokun.', areaTri:'Üçgen alan: üç köşeye dokun.', coord:'Koordinat: bir noktaya dokun.', objlen:'Nesne ölçümü: bir çizgiye ya da şekle dokun.', angle:'Açı: birinci kol, köşe noktası, ikinci kol.'
+};
+function tap(sx, sy){
+  if (!tool) return;
+  if (tool === 'select'){
+    const p = hit(sx,sy);
+    if (!p) sel = new Set(); else if (sel.has(p)) sel.delete(p); else sel.add(p);
+    status(sel.size ? sel.size + ' nesne seçili.' : HINT.select); draw(); return;
+  }
+  if (tool === 'objlen'){
+    const p = hit(sx,sy); keep = null;
+    if (!p || p.k !== 'p') { status('Ölçmek için bir çizgiye ya da şekle dokun.'); draw(); return; }
+    keep = {pts:p.pts, closed:p.closed};
+    status('Uzunluk: ' + fmtL(perim(p.pts, p.closed)) + (p.closed ? ' · Alan: ' + fmtA(area(p.pts)) : '')); draw(); return;
+  }
+  const pt = snap(sx,sy); keep = null; tp.push(pt);
+  const n = tp.length;
+  switch (tool){
+    case 'move': case 'copy':
+      if (n === 2){ const dx = tp[1][0]-tp[0][0], dy = tp[1][1]-tp[0][1]; applyToSel(q => [q[0]+dx,q[1]+dy], 0, 1, tool === 'copy'); tp = []; status(tool === 'move' ? 'Taşındı.' : 'Kopyalandı. Yeni kopya için tekrar dokun.'); if (tool === 'move') setTool('select'); }
+      else status('Hedef noktaya dokun.'); break;
+    case 'rotate': {
+      const a = parseFloat(String(prompt('Dönme açısı (derece, saat yönünün tersi +):','90')).replace(',','.'));
+      const c = tp[0]; tp = [];
+      if (isFinite(a)){ const r = a*Math.PI/180, co = Math.cos(r), si = Math.sin(r); applyToSel(q => [c[0]+(q[0]-c[0])*co-(q[1]-c[1])*si, c[1]+(q[0]-c[0])*si+(q[1]-c[1])*co], r, 1); status('Döndürüldü.'); setTool('select'); }
+      break; }
+    case 'scale': {
+      const k = parseFloat(String(prompt('Ölçek katsayısı (örn. 2 = iki kat):','2')).replace(',','.'));
+      const c = tp[0]; tp = [];
+      if (isFinite(k) && k > 0){ applyToSel(q => [c[0]+(q[0]-c[0])*k, c[1]+(q[1]-c[1])*k], 0, k); status('Ölçeklendi.'); setTool('select'); }
+      break; }
+    case 'line': if (n === 2){ commit([...prims, mk(tp.slice(), false)]); tp = []; status('Çizgi eklendi.'); } break;
+    case 'rect': if (n === 2){ const [a,b] = tp; commit([...prims, mk([a,[b[0],a[1]],b,[a[0],b[1]]], true)]); tp = []; status('Dikdörtgen eklendi.'); } break;
+    case 'circle': if (n === 2){ const r = Math.hypot(tp[1][0]-tp[0][0], tp[1][1]-tp[0][1]); if (r > 0) commit([...prims, mk(arcPts(tp[0][0],tp[0][1],r,r,0,0,Math.PI*2,120), true)]); tp = []; status('Daire eklendi.'); } break;
+    case 'text': {
+      const s = prompt('Yazı:'); const at = tp[0]; tp = [];
+      if (s) { commit([...prims, {k:'t', x:at[0], y:at[1], h:16/view.s, s, rot:0, layer:active, col:7}]); status('Yazı eklendi.'); }
+      break; }
+    case 'pline': status(n + ' nokta. Devam et ya da “Bitir”.'); break;
+    case 'area':
+      if ((areaAuto === 'tri' && n === 3) || (areaAuto === 'quad' && n === 4)){ finish(); return; }
+      status(n + ' nokta' + (n >= 3 ? ' · Alan: ' + fmtA(area(tp)) + ' · Çevre: ' + fmtL(perim(tp, true)) + ' · “Bitir”e dokun' : '')); break;
+    case 'areaRect': if (n === 2){ const [a,c] = tp, pts = [a,[c[0],a[1]],c,[a[0],c[1]]]; keep = {pts, closed:true}; tp = [];
+        status('Alan: ' + fmtA(area(pts)) + ' · Çevre: ' + fmtL(perim(pts, true)) + ' · ' + fmtL(Math.abs(c[0]-a[0])) + ' × ' + fmtL(Math.abs(c[1]-a[1]))); } else status('Karşı köşeye dokun.'); break;
+    case 'areaTri': if (n === 3){ keep = {pts:tp.slice(), closed:true}; status('Alan: ' + fmtA(area(tp)) + ' · Çevre: ' + fmtL(perim(tp, true))); tp = []; } else status(n + '. nokta alındı. ' + (3-n) + ' nokta daha.'); break;
+    case 'coord': keep = {pts:[pt,pt], closed:false}; tp = []; status('X: ' + fmtL(pt[0]) + ' · Y: ' + fmtL(pt[1])); break;
+    case 'dist': if (n === 2){ const [a,b] = tp; keep = {pts:[a,b], closed:false}; tp = [];
+        status('Mesafe: ' + fmtL(Math.hypot(b[0]-a[0],b[1]-a[1])) + ' · ΔX ' + fmtL(Math.abs(b[0]-a[0])) + ' · ΔY ' + fmtL(Math.abs(b[1]-a[1]))); } else status('İkinci noktaya dokun.'); break;
+    case 'angle': if (n === 3){ const [a,v,b] = tp, u1 = [a[0]-v[0],a[1]-v[1]], u2 = [b[0]-v[0],b[1]-v[1]];
+        const d = (u1[0]*u2[0]+u1[1]*u2[1])/(Math.hypot(...u1)*Math.hypot(...u2)||1);
+        keep = {pts:[a,v,b], closed:false}; tp = []; status('Açı: ' + fmt(Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI) + '°'); } else status(n === 1 ? 'Köşe noktasına dokun.' : 'İkinci kolun ucuna dokun.'); break;
+  }
+  draw();
+}
+
+/* ---------- dokunma / fare ---------- */
+const ptrs = new Map(); let last = null, moved = 0;
+function pinchInfo(){
+  const a = [...ptrs.values()]; if (!a.length) return null;
+  if (a.length === 1) return {n:1, cx:a[0][0], cy:a[0][1], d:0};
+  return {n:2, cx:(a[0][0]+a[1][0])/2, cy:(a[0][1]+a[1][1])/2, d:Math.hypot(a[0][0]-a[1][0], a[0][1]-a[1][1])};
+}
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId,[e.clientX,e.clientY]); if (ptrs.size === 1) moved = 0; last = pinchInfo(); });
+cv.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)){
+    if (e.pointerType === 'mouse' && tool && tp.length){ const r = cv.getBoundingClientRect(); hover = snap(e.clientX-r.left, e.clientY-r.top); draw(); }
+    return;
+  }
+  ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  const cur = pinchInfo(); if (!last) { last = cur; return; }
+  const r = cv.getBoundingClientRect();
+  view.x += cur.cx - last.cx; view.y += cur.cy - last.cy;
+  if (cur.n === 2 && last.n === 2 && last.d > 0){
+    const k = cur.d / last.d, ox = cur.cx - r.left, oy = cur.cy - r.top;
+    view.x = ox - (ox - view.x)*k; view.y = oy - (oy - view.y)*k; view.s *= k;
+  }
+  moved += Math.abs(cur.cx-last.cx) + Math.abs(cur.cy-last.cy) + (cur.n === 2 ? 20 : 0);
+  last = cur; moveView();
+});
+cv.addEventListener('pointerup', e => {
+  const wasTap = ptrs.size === 1 && moved < 8;
+  ptrs.delete(e.pointerId); last = pinchInfo();
+  if (wasTap){ const r = cv.getBoundingClientRect(); tap(e.clientX-r.left, e.clientY-r.top); }
+});
+cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); last = pinchInfo(); });
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = cv.getBoundingClientRect(), ox = e.clientX-r.left, oy = e.clientY-r.top, k = Math.exp(-e.deltaY*0.0015);
+  view.x = ox - (ox-view.x)*k; view.y = oy - (oy-view.y)*k; view.s *= k; moveView();
+}, {passive:false});
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') cancel();
+  else if (e.key === 'Enter') finish();
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.size && document.activeElement === document.body) act.del();
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redoIt() : undo(); }
+});
+
+/* ---------- dışa aktarma ---------- */
+function download(data, name, type){
+  const b = data instanceof Blob ? data : new Blob([data], {type});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function toDXF(PR = prims, LY = layers){
+  const o = [], g = (c,v) => o.push(c,v), nm = s => String(s).replace(/[<>\/\\":;?*|=`]/g,'_') || '0', n6 = v => +v.toFixed(6);
+  g(0,'SECTION'); g(2,'HEADER'); g(9,'$ACADVER'); g(1,'AC1009'); g(0,'ENDSEC');
+  g(0,'SECTION'); g(2,'TABLES');
+  g(0,'TABLE'); g(2,'LTYPE'); g(70,1); g(0,'LTYPE'); g(2,'CONTINUOUS'); g(70,0); g(3,'Solid line'); g(72,65); g(73,0); g(40,0); g(0,'ENDTAB');
+  const ls = [...LY.keys()]; if (!ls.includes('0')) ls.unshift('0');
+  g(0,'TABLE'); g(2,'LAYER'); g(70,ls.length);
+  for (const n of ls){ const L = LY.get(n) || {on:true,color:7}, c = Math.abs(L.color|0) || 7; g(0,'LAYER'); g(2,nm(n)); g(70,0); g(62,L.on ? c : -c); g(6,'CONTINUOUS'); }
+  g(0,'ENDTAB'); g(0,'ENDSEC');
+  g(0,'SECTION'); g(2,'ENTITIES');
+  for (const p of PR){
+    const l = nm(p.layer), c = (typeof p.col === 'number' && p.col > 0 && p.col < 256) ? p.col : null;
+    if (p.k === 'd'){ g(0,'POINT'); g(8,l); if (c) g(62,c); g(10,n6(p.x)); g(20,n6(p.y)); g(30,0); }
+    else if (p.k === 't'){
+      g(0,'TEXT'); g(8,l); if (c) g(62,c); g(10,n6(p.x)); g(20,n6(p.y)); g(30,0); g(40,n6(p.h)); g(1,p.s.replace(/[\r\n]+/g,' ')); g(50,n6(p.rot*180/Math.PI));
+    } else if (p.pts.length === 2 && !p.closed){
+      g(0,'LINE'); g(8,l); if (c) g(62,c); g(10,n6(p.pts[0][0])); g(20,n6(p.pts[0][1])); g(30,0); g(11,n6(p.pts[1][0])); g(21,n6(p.pts[1][1])); g(31,0);
+    } else {
+      g(0,'POLYLINE'); g(8,l); if (c) g(62,c); g(66,1); g(10,0); g(20,0); g(30,0); g(70,p.closed ? 1 : 0);
+      for (const q of p.pts){ g(0,'VERTEX'); g(8,l); g(10,n6(q[0])); g(20,n6(q[1])); g(30,0); }
+      g(0,'SEQEND'); g(8,l);
+    }
+  }
+  g(0,'ENDSEC'); g(0,'EOF');
+  return o.join('\n');
+}
+
+/* ---------- araç çubuğu ---------- */
+const act = {
+  cloud(){ saveCloud(); },
+  del(){ if (!sel.size) return status('Önce nesne seç.'); const n = sel.size; commit(prims.filter(p => !sel.has(p))); sel = new Set(); draw(); status(n + ' nesne silindi.'); },
+  all(){ sel = new Set(prims.filter(vis)); setTool('select'); status(sel.size + ' nesne seçili.'); draw(); },
+  dxf(){ if (!prims.length) return status('Kaydedilecek çizim yok.'); const dn = (curName || 'cizim').replace(/\.\w+$/,'') + '.dxf'; download(toDXF(), dn, 'application/dxf'); status('DXF kaydedildi (' + dn + ').'); },
+  png(){
+    const o = document.createElement('canvas'); o.width = cv.width; o.height = cv.height;
+    const x = o.getContext('2d'); x.fillStyle = css('--canvas') || '#fff'; x.fillRect(0,0,o.width,o.height); x.drawImage(cv,0,0);
+    o.toBlob(b => { download(b, 'cizim.png'); status('PNG kaydedildi (cizim.png).'); });
+  }
+};
+const TABS = {
+  'Düzenle': [['select','Seç'],['move','Taşı'],['copy','Kopyala'],['rotate','Döndür'],['scale','Ölçekle'],['del','Sil'],['all','Tümünü seç']],
+  'Çiz': [['line','Çizgi'],['pline','Çoklu çizgi'],['rect','Dikdörtgen'],['circle','Daire'],['text','Yazı']],
+  'Ölç': [['dist','Mesafe'],['area','Alan'],['areaRect','Dikdörtgen alan'],['areaTri','Üçgen alan'],['objlen','Nesne ölçümü'],['angle','Açı'],['coord','Koordinat']],
+  'Dosya': [['cloud','Buluta kaydet'],['dxf','DXF kaydet'],['png','PNG kaydet']]
+};
+let curTab = 'Düzenle'; const toolBtns = {};
+function buildTools(){
+  const bar = $('tools'); bar.textContent = ''; for (const k in toolBtns) delete toolBtns[k];
+  for (const [id,label] of TABS[curTab]){
+    const b = document.createElement('button'); b.className = 'tb' + (id === tool ? ' on' : ''); b.textContent = label;
+    b.onclick = () => act[id] ? act[id]() : setTool(id); toolBtns[id] = b; bar.append(b);
+  }
+}
+function buildTabs(){
+  const bar = $('tabs'); bar.textContent = '';
+  for (const t in TABS){
+    const b = document.createElement('button'); b.className = 'tab' + (t === curTab ? ' on' : ''); b.textContent = t;
+    b.onclick = () => { if (t === curTab) $('panel').classList.toggle('min'); else { curTab = t; $('panel').classList.remove('min'); buildTabs(); buildTools(); } };
+    bar.append(b);
+  }
+}
+function buildChips(){
+  const bar = $('chips'); bar.textContent = '';
+  const add = (label, fn, on) => { const b = document.createElement('button'); b.className = 'chip' + (on ? ' on' : ''); b.textContent = label; b.onclick = fn; bar.append(b); };
+  add('Yapış', e => { snapOn = !snapOn; e.currentTarget.classList.toggle('on', snapOn); }, snapOn);
+  add('Dik', e => { orthoOn = !orthoOn; e.currentTarget.classList.toggle('on', orthoOn); }, orthoOn);
+  add(UN[showUnit], () => showSheet('units'));
+  const sp = document.createElement('span'); sp.style.flex = '1'; bar.append(sp);
+  if (tool === 'area') add('Bitir: ' + ({manual:'elle',tri:'3. nokta',quad:'4. nokta'})[areaAuto], () => { areaAuto = areaAuto === 'manual' ? 'tri' : areaAuto === 'tri' ? 'quad' : 'manual'; LS.set('cb_area', areaAuto); buildChips(); status('Alan: ' + ({manual:'Bitir’e dokununca biter.',tri:'3. noktada otomatik biter.',quad:'4. noktada otomatik biter.'})[areaAuto]); }, areaAuto !== 'manual');
+  add('Bitir', finish); add('İptal', cancel);
+}
+function setTool(t){
+  if (['move','copy','rotate','scale'].includes(t) && !sel.size){ status('Önce “Seç” ile nesne seç, sonra bu aracı kullan.'); t = 'select'; }
+  tool = t; tp = []; hover = null; keep = null;
+  for (const k in toolBtns) toolBtns[k].classList.toggle('on', k === t);
+  buildChips(); status(HINT[t] || 'Hazır.'); draw();
+}
+
+/* menü bağlantıları */
+$('menu').onclick = openDrawer;
+$('scrim').onclick = closeAll; $('shX').onclick = closeAll;
+$('acct').onclick = () => { if (!user) showWelcome('home'); };
+$('si').onclick = () => showWelcome('home');
+$('so').onclick = async () => { if (sb) await sb.auth.signOut(); setGuest(false); closeAll(); status('Çıkış yapıldı.'); showWelcome('home'); };
+$('fb').onclick = () => { showSheet('files'); if (user) refreshFiles(); };
+$('ly').onclick = () => showSheet('layers');
+$('set').onclick = () => showSheet('units');
+$('fit').onclick = () => { closeAll(); fit(); };
+$('th').onclick = () => {
+  const root = document.documentElement, dark = css('--canvas') === '#0e1217';
+  root.dataset.theme = dark ? 'light' : 'dark'; closeAll(); draw();
+};
+$('e1').onclick = () => $('f').click();
+$('e2').onclick = () => $('new').click();
+$('f').addEventListener('change', closeAll);
+$('st').onclick = () => { $('st').textContent = ''; };
+$('msg').onclick = () => note('');
+
+window.addEventListener('resize', resize);
+new ResizeObserver(resize).observe(cv);
+buildTabs(); buildTools(); buildChips(); resize(); setTitle(); $('uSm').textContent = UN[showUnit];
+Promise.all([loadLocal(), loadQ()]).then(() => restoreLast()).catch(() => false).then(async restored => { await checkIncoming(); return initCloud().finally(() => { if (!restored && !gotFile) openLatestCloud().catch(() => {}); decided = true; decideWelcome(); }); });
+setTimeout(() => { if (!decided){ decided = true; decideWelcome(); } }, 3500);
+addEventListener('online', () => { syncQ(); if (user) refreshFiles(); });
+</script>
+</body>
+</html>
