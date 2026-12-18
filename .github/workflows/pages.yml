@@ -2,6 +2,7 @@ name: Pages
 on:
   push:
     branches: [main]
+    paths: ['index.html']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,9 +19,20 @@ jobs:
       url: ${{ steps.d.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Siteyi ve motoru hazırla
+        run: |
+          mkdir www
+          cp index.html www/
+          npm pack @mlightcad/libredwg-web@0.9.0
+          tar xzf mlightcad-libredwg-web-0.9.0.tgz
+          mkdir -p www/engine
+          cp -r package/dist package/wasm www/engine/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: www
       - id: d
         uses: actions/deploy-pages@v4
