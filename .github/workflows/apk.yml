@@ -17,16 +17,159 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Web dosyasını hazırla
+      - name: Web dosyasını ve çizim motorunu hazırla
         run: |
           mkdir www
           cp index.html www/
+          npm pack @mlightcad/libredwg-web@0.9.0
+          tar xzf mlightcad-libredwg-web-0.9.0.tgz
+          mkdir -p www/engine
+          cp -r package/dist package/wasm www/engine/
           npm init -y
           npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap init "Yalın" com.yalin.dwg --web-dir www
           npx cap add android
           npx cap sync android
           sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">Yalın</string>#; s#<string name="title_activity_main">[^<]*</string>#<string name="title_activity_main">Yalın</string>#' android/app/src/main/res/values/strings.xml
+      - name: DWG dosyalarını uygulamayla açma (WhatsApp vb.)
+        run: |
+          D=android/app/src/main/java/com/yalin/dwg
+          cat > $D/MainActivity.java <<'EOF'
+          package com.yalin.dwg;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+            @Override
+            public void onCreate(Bundle savedInstanceState) {
+              registerPlugin(YalinPlugin.class);
+              super.onCreate(savedInstanceState);
+            }
+          }
+          EOF
+          cat > $D/YalinPlugin.java <<'EOF'
+          package com.yalin.dwg;
+
+          import android.content.ContentResolver;
+          import android.content.Intent;
+          import android.database.Cursor;
+          import android.net.Uri;
+          import android.provider.OpenableColumns;
+          import android.util.Base64;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.io.RandomAccessFile;
+
+          @CapacitorPlugin(name = "Yalin")
+          public class YalinPlugin extends Plugin {
+            private File pending = null;
+            private String pendingName = "";
+
+            @Override
+            public void load() {
+              capture(getActivity().getIntent());
+            }
+
+            @Override
+            protected void handleOnNewIntent(Intent intent) {
+              super.handleOnNewIntent(intent);
+              if (capture(intent)) notifyListeners("fileIncoming", new JSObject());
+            }
+
+            private boolean capture(Intent it) {
+              try {
+                if (it == null) return false;
+                String action = it.getAction();
+                Uri uri = null;
+                if (Intent.ACTION_VIEW.equals(action)) uri = it.getData();
+                else if (Intent.ACTION_SEND.equals(action)) uri = it.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (uri == null) return false;
+                ContentResolver cr = getContext().getContentResolver();
+                String name = null;
+                if ("content".equals(uri.getScheme())) {
+                  try (Cursor c = cr.query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (c != null && c.moveToFirst()) name = c.getString(0);
+                  } catch (Exception ignored) {}
+                }
+                if (name == null || name.isEmpty()) name = uri.getLastPathSegment();
+                if (name == null || name.isEmpty()) name = "dosya";
+                File out = new File(getContext().getCacheDir(), "incoming.bin");
+                try (InputStream in = cr.openInputStream(uri); FileOutputStream fo = new FileOutputStream(out)) {
+                  if (in == null) return false;
+                  byte[] buf = new byte[65536];
+                  int n;
+                  while ((n = in.read(buf)) != -1) fo.write(buf, 0, n);
+                }
+                pending = out;
+                pendingName = name;
+                return true;
+              } catch (Exception e) {
+                return false;
+              }
+            }
+
+            @PluginMethod
+            public void pending(PluginCall call) {
+              JSObject o = new JSObject();
+              o.put("name", pending != null ? pendingName : "");
+              o.put("size", pending != null ? pending.length() : 0);
+              call.resolve(o);
+            }
+
+            @PluginMethod
+            public void read(PluginCall call) {
+              try {
+                if (pending == null) {
+                  call.reject("Dosya yok");
+                  return;
+                }
+                int off = call.getInt("offset", 0);
+                int len = call.getInt("length", 786432);
+                byte[] buf = new byte[len];
+                int n;
+                try (RandomAccessFile f = new RandomAccessFile(pending, "r")) {
+                  f.seek(off);
+                  n = f.read(buf);
+                }
+                if (n < 0) n = 0;
+                JSObject o = new JSObject();
+                o.put("data", Base64.encodeToString(buf, 0, n, Base64.NO_WRAP));
+                o.put("n", n);
+                call.resolve(o);
+              } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()));
+              }
+            }
+
+            @PluginMethod
+            public void clear(PluginCall call) {
+              if (pending != null) pending.delete();
+              pending = null;
+              pendingName = "";
+              try {
+                getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+              } catch (Exception ignored) {}
+              call.resolve();
+            }
+          }
+          EOF
+          python3 - <<'EOF'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p, encoding='utf-8').read()
+          mimes = ['application/acad','application/x-acad','application/autocad_dwg','application/x-autocad','application/dwg','application/x-dwg','application/x-dwf','image/vnd.dwg','image/x-dwg','application/dxf','application/x-dxf','image/vnd.dxf','image/x-dxf','drawing/x-dwf','application/octet-stream']
+          d = ''.join('<data android:mimeType="%s"/>' % m for m in mimes)
+          view = '<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="content"/><data android:scheme="file"/>' + d + '</intent-filter>'
+          send = '<intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/>' + d + '</intent-filter>'
+          i = s.index('</intent-filter>') + len('</intent-filter>')
+          open(p, 'w', encoding='utf-8').write(s[:i] + view + send + s[i:])
+          EOF
       - name: İkonu hazırla
         run: |
           sudo apt-get update -y
