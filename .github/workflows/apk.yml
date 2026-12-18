@@ -27,6 +27,20 @@ jobs:
           npx cap add android
           npx cap sync android
           sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">Yalın</string>#; s#<string name="title_activity_main">[^<]*</string>#<string name="title_activity_main">Yalın</string>#' android/app/src/main/res/values/strings.xml
+      - name: İkonu hazırla
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y librsvg2-bin
+          mkdir assets
+          G='<defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b6cff"/><stop offset="1" stop-color="#8a5cff"/></linearGradient></defs>'
+          S='<path d="M16 44V20h8M48 20v24h-8" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><path d="M20 44L44 20" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="20" cy="44" r="4" fill="#fff"/><circle cx="44" cy="20" r="4" fill="#fff"/>'
+          echo "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>$G<rect width='64' height='64' rx='18' fill='url(#lg)'/>$S</svg>" > icon-only.svg
+          echo "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>$G<rect width='64' height='64' fill='url(#lg)'/></svg>" > icon-background.svg
+          echo "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><g transform='translate(32 32) scale(.85) translate(-32 -32)'>$S</g></svg>" > icon-foreground.svg
+          for n in icon-only icon-background icon-foreground; do rsvg-convert -w 1024 -h 1024 $n.svg -o assets/$n.png; done
+          npm i -D @capacitor/assets@3
+          npx capacitor-assets generate --android
+          npx cap sync android
       - name: APK derle
         run: |
           cd android
