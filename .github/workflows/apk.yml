@@ -1,0 +1,44 @@
+name: APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['index.html']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Web dosyasını hazırla
+        run: |
+          mkdir www
+          cp index.html www/
+          npm init -y
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "Yalın" com.yalin.dwg --web-dir www
+          npx cap add android
+          npx cap sync android
+          sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">Yalın</string>#; s#<string name="title_activity_main">[^<]*</string>#<string name="title_activity_main">Yalın</string>#' android/app/src/main/res/values/strings.xml
+      - name: APK derle
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yalin-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Release oluştur
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Yalin.apk
+          gh release create "apk-${{ github.run_number }}" Yalin.apk --title "Yalın APK ${{ github.run_number }}" --notes "Otomatik derlendi"
