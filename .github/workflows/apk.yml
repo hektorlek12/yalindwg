@@ -1,9 +1,8 @@
-
 name: APK
 on:
   workflow_dispatch:
   push:
-    paths: ['index.html']
+    paths: ['index.html', 'dwgw.*']
 permissions:
   contents: write
 jobs:
@@ -26,6 +25,7 @@ jobs:
           tar xzf mlightcad-libredwg-web-0.9.0.tgz
           mkdir -p www/engine
           cp -r package/dist package/wasm www/engine/
+          cp dwgw.js dwgw.wasm www/engine/ || true
           npm init -y
           npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap init "Yalın" com.yalin.dwg --web-dir www
