@@ -1,3 +1,4 @@
+
 name: APK
 on:
   workflow_dispatch:
@@ -51,26 +52,33 @@ jobs:
           cat > $D/YalinPlugin.java <<'EOF'
           package com.yalin.dwg;
 
+          import android.app.Activity;
           import android.content.ContentResolver;
           import android.content.Intent;
           import android.database.Cursor;
           import android.net.Uri;
           import android.provider.OpenableColumns;
           import android.util.Base64;
+          import androidx.activity.result.ActivityResult;
+          import androidx.core.content.FileProvider;
           import com.getcapacitor.JSObject;
           import com.getcapacitor.Plugin;
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.ActivityCallback;
           import com.getcapacitor.annotation.CapacitorPlugin;
           import java.io.File;
           import java.io.FileOutputStream;
           import java.io.InputStream;
+          import java.io.OutputStream;
           import java.io.RandomAccessFile;
 
           @CapacitorPlugin(name = "Yalin")
           public class YalinPlugin extends Plugin {
             private File pending = null;
             private String pendingName = "";
+            private String authUrl = null;
+            private byte[] saveBytes = null;
 
             @Override
             public void load() {
@@ -81,6 +89,7 @@ jobs:
             protected void handleOnNewIntent(Intent intent) {
               super.handleOnNewIntent(intent);
               if (capture(intent)) notifyListeners("fileIncoming", new JSObject());
+              if (authUrl != null) notifyListeners("authUrl", new JSObject());
             }
 
             private boolean capture(Intent it) {
@@ -91,6 +100,10 @@ jobs:
                 if (Intent.ACTION_VIEW.equals(action)) uri = it.getData();
                 else if (Intent.ACTION_SEND.equals(action)) uri = it.getParcelableExtra(Intent.EXTRA_STREAM);
                 if (uri == null) return false;
+                if ("yalin".equals(uri.getScheme())) {
+                  authUrl = uri.toString();
+                  return false;
+                }
                 ContentResolver cr = getContext().getContentResolver();
                 String name = null;
                 if ("content".equals(uri.getScheme())) {
@@ -158,6 +171,83 @@ jobs:
               } catch (Exception ignored) {}
               call.resolve();
             }
+
+            @PluginMethod
+            public void takeAuth(PluginCall call) {
+              JSObject o = new JSObject();
+              o.put("url", authUrl == null ? "" : authUrl);
+              authUrl = null;
+              call.resolve(o);
+            }
+
+            @PluginMethod
+            public void openUrl(PluginCall call) {
+              try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url", "")));
+                getActivity().startActivity(i);
+                call.resolve();
+              } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()));
+              }
+            }
+
+            @PluginMethod
+            public void share(PluginCall call) {
+              try {
+                String name = call.getString("name", "dosya");
+                String mime = call.getString("mime", "application/octet-stream");
+                byte[] b = Base64.decode(call.getString("data", ""), Base64.DEFAULT);
+                File dir = new File(getContext().getCacheDir(), "share");
+                dir.mkdirs();
+                File f = new File(dir, name.replaceAll("[\\\\/:*?\"<>|]", "_"));
+                try (FileOutputStream fo = new FileOutputStream(f)) {
+                  fo.write(b);
+                }
+                Uri u = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType(mime);
+                i.putExtra(Intent.EXTRA_STREAM, u);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                getActivity().startActivity(Intent.createChooser(i, name));
+                call.resolve();
+              } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()));
+              }
+            }
+
+            @PluginMethod
+            public void save(PluginCall call) {
+              try {
+                saveBytes = Base64.decode(call.getString("data", ""), Base64.DEFAULT);
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType(call.getString("mime", "application/octet-stream"));
+                i.putExtra(Intent.EXTRA_TITLE, call.getString("name", "dosya"));
+                startActivityForResult(call, i, "saveDone");
+              } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()));
+              }
+            }
+
+            @ActivityCallback
+            private void saveDone(PluginCall call, ActivityResult result) {
+              try {
+                JSObject o = new JSObject();
+                Intent d = result == null ? null : result.getData();
+                if (call == null || d == null || d.getData() == null || result.getResultCode() != Activity.RESULT_OK) {
+                  o.put("saved", false);
+                  if (call != null) call.resolve(o);
+                  return;
+                }
+                try (OutputStream os = getContext().getContentResolver().openOutputStream(d.getData())) {
+                  os.write(saveBytes);
+                }
+                o.put("saved", true);
+                call.resolve(o);
+              } catch (Exception e) {
+                if (call != null) call.reject(String.valueOf(e.getMessage()));
+              }
+            }
           }
           EOF
           python3 - <<'EOF'
@@ -168,7 +258,8 @@ jobs:
           view = '<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="content"/><data android:scheme="file"/>' + d + '</intent-filter>'
           send = '<intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/>' + d + '</intent-filter>'
           i = s.index('</intent-filter>') + len('</intent-filter>')
-          open(p, 'w', encoding='utf-8').write(s[:i] + view + send + s[i:])
+          auth = '<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="yalin" android:host="auth"/></intent-filter>'
+          open(p, 'w', encoding='utf-8').write(s[:i] + view + send + auth + s[i:])
           EOF
       - name: İkonu hazırla
         run: |
