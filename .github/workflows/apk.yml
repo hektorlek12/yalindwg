@@ -32,64 +32,107 @@ jobs:
           npx cap add android
           npx cap sync android
           sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">Yalın</string>#; s#<string name="title_activity_main">[^<]*</string>#<string name="title_activity_main">Yalın</string>#' android/app/src/main/res/values/strings.xml
-      - name: DWG dosyalarını uygulamayla açma (WhatsApp vb.)
+      - name: Yerel kod (dosya açma, paylaş, kaydet, Google girişi)
         run: |
           D=android/app/src/main/java/com/yalin/dwg
+          rm -f $D/YalinPlugin.java
           cat > $D/MainActivity.java <<'EOF'
-          package com.yalin.dwg;
-
-          import android.os.Bundle;
-          import com.getcapacitor.BridgeActivity;
-
-          public class MainActivity extends BridgeActivity {
-            @Override
-            public void onCreate(Bundle savedInstanceState) {
-              registerPlugin(YalinPlugin.class);
-              super.onCreate(savedInstanceState);
-            }
-          }
-          EOF
-          cat > $D/YalinPlugin.java <<'EOF'
           package com.yalin.dwg;
 
           import android.app.Activity;
           import android.content.ContentResolver;
+          import android.content.Context;
           import android.content.Intent;
           import android.database.Cursor;
           import android.net.Uri;
+          import android.os.Bundle;
+          import android.os.CancellationSignal;
           import android.provider.OpenableColumns;
           import android.util.Base64;
-          import androidx.activity.result.ActivityResult;
+          import android.webkit.JavascriptInterface;
+          import androidx.core.content.ContextCompat;
           import androidx.core.content.FileProvider;
-          import com.getcapacitor.JSObject;
-          import com.getcapacitor.Plugin;
-          import com.getcapacitor.PluginCall;
-          import com.getcapacitor.PluginMethod;
-          import com.getcapacitor.annotation.ActivityCallback;
-          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.BridgeActivity;
           import java.io.File;
           import java.io.FileOutputStream;
           import java.io.InputStream;
           import java.io.OutputStream;
           import java.io.RandomAccessFile;
+          import java.lang.reflect.Method;
+          import java.lang.reflect.Proxy;
+          import java.util.concurrent.Executor;
+          import org.json.JSONObject;
 
-          @CapacitorPlugin(name = "Yalin")
-          public class YalinPlugin extends Plugin {
+          public class MainActivity extends BridgeActivity {
+            private static final int RC_SAVE = 7001;
             private File pending = null;
             private String pendingName = "";
-            private String authUrl = null;
+            private String authUrl = "";
             private byte[] saveBytes = null;
+            private String saveCb = null;
 
             @Override
-            public void load() {
-              capture(getActivity().getIntent());
+            public void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              try {
+                getBridge().getWebView().addJavascriptInterface(new Js(), "YalinNative");
+              } catch (Exception ignored) {}
+              capture(getIntent());
             }
 
             @Override
-            protected void handleOnNewIntent(Intent intent) {
-              super.handleOnNewIntent(intent);
-              if (capture(intent)) notifyListeners("fileIncoming", new JSObject());
-              if (authUrl != null) notifyListeners("authUrl", new JSObject());
+            protected void onNewIntent(Intent intent) {
+              super.onNewIntent(intent);
+              setIntent(intent);
+              if (capture(intent)) notifyJs("file");
+              if (!authUrl.isEmpty()) notifyJs("auth");
+            }
+
+            @Override
+            protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+              super.onActivityResult(requestCode, resultCode, data);
+              if (requestCode != RC_SAVE) return;
+              String cb = saveCb;
+              saveCb = null;
+              try {
+                if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
+                  jsCb(cb, new JSONObject().put("saved", false).toString());
+                  return;
+                }
+                try (OutputStream os = getContentResolver().openOutputStream(data.getData())) {
+                  os.write(saveBytes);
+                }
+                jsCb(cb, new JSONObject().put("saved", true).toString());
+              } catch (Exception e) {
+                jsCb(cb, err(e));
+              } finally {
+                saveBytes = null;
+              }
+            }
+
+            private String err(Throwable e) {
+              try {
+                return new JSONObject().put("error", String.valueOf(e.getMessage())).toString();
+              } catch (Exception x) {
+                return "{}";
+              }
+            }
+
+            private void notifyJs(final String ev) {
+              runOnUiThread(() -> {
+                try {
+                  getBridge().getWebView().evaluateJavascript("window.__yalinEvt&&window.__yalinEvt('" + ev + "')", null);
+                } catch (Exception ignored) {}
+              });
+            }
+
+            private void jsCb(final String cb, final String json) {
+              if (cb == null) return;
+              runOnUiThread(() -> {
+                try {
+                  getBridge().getWebView().evaluateJavascript("window.__yalinCb&&window.__yalinCb('" + cb + "'," + JSONObject.quote(json) + ")", null);
+                } catch (Exception ignored) {}
+              });
             }
 
             private boolean capture(Intent it) {
@@ -104,7 +147,7 @@ jobs:
                   authUrl = uri.toString();
                   return false;
                 }
-                ContentResolver cr = getContext().getContentResolver();
+                ContentResolver cr = getContentResolver();
                 String name = null;
                 if ("content".equals(uri.getScheme())) {
                   try (Cursor c = cr.query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
@@ -113,7 +156,7 @@ jobs:
                 }
                 if (name == null || name.isEmpty()) name = uri.getLastPathSegment();
                 if (name == null || name.isEmpty()) name = "dosya";
-                File out = new File(getContext().getCacheDir(), "incoming.bin");
+                File out = new File(getCacheDir(), "incoming.bin");
                 try (InputStream in = cr.openInputStream(uri); FileOutputStream fo = new FileOutputStream(out)) {
                   if (in == null) return false;
                   byte[] buf = new byte[65536];
@@ -128,138 +171,206 @@ jobs:
               }
             }
 
-            @PluginMethod
-            public void pending(PluginCall call) {
-              JSObject o = new JSObject();
-              o.put("name", pending != null ? pendingName : "");
-              o.put("size", pending != null ? pending.length() : 0);
-              call.resolve(o);
+            private void googleImpl(final String clientId, final String cb) throws Exception {
+              Class<?> cmC = Class.forName("androidx.credentials.CredentialManager");
+              Object cm = cmC.getMethod("create", Context.class).invoke(null, this);
+              Class<?> bC = Class.forName("com.google.android.libraries.identity.googleid.GetGoogleIdOption$Builder");
+              Object b = bC.getConstructor().newInstance();
+              b = bC.getMethod("setFilterByAuthorizedAccounts", boolean.class).invoke(b, false);
+              b = bC.getMethod("setServerClientId", String.class).invoke(b, clientId);
+              Object opt = bC.getMethod("build").invoke(b);
+              Class<?> rbC = Class.forName("androidx.credentials.GetCredentialRequest$Builder");
+              Object rb = rbC.getConstructor().newInstance();
+              Class<?> optC = Class.forName("androidx.credentials.CredentialOption");
+              rb = rbC.getMethod("addCredentialOption", optC).invoke(rb, opt);
+              Object req = rbC.getMethod("build").invoke(rb);
+              Class<?> reqC = Class.forName("androidx.credentials.GetCredentialRequest");
+              Class<?> cbC = Class.forName("androidx.credentials.CredentialManagerCallback");
+              Object proxy = Proxy.newProxyInstance(cbC.getClassLoader(), new Class<?>[] {cbC}, (p, m, a) -> {
+                String mn = m.getName();
+                try {
+                  if ("onResult".equals(mn)) {
+                    Object cred = a[0].getClass().getMethod("getCredential").invoke(a[0]);
+                    Bundle data = (Bundle) cred.getClass().getMethod("getData").invoke(cred);
+                    String tok = data.getString("com.google.android.libraries.identity.googleid.BUNDLE_KEY_ID_TOKEN");
+                    if (tok == null) {
+                      Class<?> gC = Class.forName("com.google.android.libraries.identity.googleid.GoogleIdTokenCredential");
+                      Object g = gC.getMethod("createFrom", Bundle.class).invoke(null, data);
+                      tok = (String) gC.getMethod("getIdToken").invoke(g);
+                    }
+                    jsCb(cb, new JSONObject().put("idToken", tok).toString());
+                  } else if ("onError".equals(mn)) {
+                    Throwable e = (Throwable) a[0];
+                    String sn = e.getClass().getSimpleName();
+                    if (sn.contains("Cancellation")) jsCb(cb, new JSONObject().put("cancelled", true).toString());
+                    else jsCb(cb, new JSONObject().put("error", sn + ": " + e.getMessage()).toString());
+                  }
+                } catch (Throwable t) {
+                  jsCb(cb, err(t));
+                }
+                return null;
+              });
+              Executor ex = ContextCompat.getMainExecutor(this);
+              cmC.getMethod("getCredentialAsync", Context.class, reqC, CancellationSignal.class, Executor.class, cbC)
+                  .invoke(cm, this, req, new CancellationSignal(), ex, proxy);
             }
 
-            @PluginMethod
-            public void read(PluginCall call) {
-              try {
-                if (pending == null) {
-                  call.reject("Dosya yok");
-                  return;
+            public class Js {
+              @JavascriptInterface
+              public String pending() {
+                try {
+                  return new JSONObject().put("name", pending != null ? pendingName : "").put("size", pending != null ? pending.length() : 0).toString();
+                } catch (Exception e) {
+                  return "{}";
                 }
-                int off = call.getInt("offset", 0);
-                int len = call.getInt("length", 786432);
-                byte[] buf = new byte[len];
-                int n;
-                try (RandomAccessFile f = new RandomAccessFile(pending, "r")) {
-                  f.seek(off);
-                  n = f.read(buf);
-                }
-                if (n < 0) n = 0;
-                JSObject o = new JSObject();
-                o.put("data", Base64.encodeToString(buf, 0, n, Base64.NO_WRAP));
-                o.put("n", n);
-                call.resolve(o);
-              } catch (Exception e) {
-                call.reject(String.valueOf(e.getMessage()));
               }
-            }
 
-            @PluginMethod
-            public void clear(PluginCall call) {
-              if (pending != null) pending.delete();
-              pending = null;
-              pendingName = "";
-              try {
-                getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
-              } catch (Exception ignored) {}
-              call.resolve();
-            }
-
-            @PluginMethod
-            public void takeAuth(PluginCall call) {
-              JSObject o = new JSObject();
-              o.put("url", authUrl == null ? "" : authUrl);
-              authUrl = null;
-              call.resolve(o);
-            }
-
-            @PluginMethod
-            public void openUrl(PluginCall call) {
-              try {
-                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url", "")));
-                getActivity().startActivity(i);
-                call.resolve();
-              } catch (Exception e) {
-                call.reject(String.valueOf(e.getMessage()));
-              }
-            }
-
-            @PluginMethod
-            public void share(PluginCall call) {
-              try {
-                String name = call.getString("name", "dosya");
-                String mime = call.getString("mime", "application/octet-stream");
-                byte[] b = Base64.decode(call.getString("data", ""), Base64.DEFAULT);
-                File dir = new File(getContext().getCacheDir(), "share");
-                dir.mkdirs();
-                File f = new File(dir, name.replaceAll("[\\\\/:*?\"<>|]", "_"));
-                try (FileOutputStream fo = new FileOutputStream(f)) {
-                  fo.write(b);
+              @JavascriptInterface
+              public String read(int offset, int length) {
+                try {
+                  if (pending == null) return "{\"n\":0,\"data\":\"\"}";
+                  byte[] buf = new byte[length];
+                  int n;
+                  try (RandomAccessFile f = new RandomAccessFile(pending, "r")) {
+                    f.seek(offset);
+                    n = f.read(buf);
+                  }
+                  if (n < 0) n = 0;
+                  return new JSONObject().put("n", n).put("data", Base64.encodeToString(buf, 0, n, Base64.NO_WRAP)).toString();
+                } catch (Exception e) {
+                  return "{\"n\":0,\"data\":\"\"}";
                 }
-                Uri u = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
-                Intent i = new Intent(Intent.ACTION_SEND);
-                i.setType(mime);
-                i.putExtra(Intent.EXTRA_STREAM, u);
-                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                getActivity().startActivity(Intent.createChooser(i, name));
-                call.resolve();
-              } catch (Exception e) {
-                call.reject(String.valueOf(e.getMessage()));
               }
-            }
 
-            @PluginMethod
-            public void save(PluginCall call) {
-              try {
-                saveBytes = Base64.decode(call.getString("data", ""), Base64.DEFAULT);
-                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType(call.getString("mime", "application/octet-stream"));
-                i.putExtra(Intent.EXTRA_TITLE, call.getString("name", "dosya"));
-                startActivityForResult(call, i, "saveDone");
-              } catch (Exception e) {
-                call.reject(String.valueOf(e.getMessage()));
+              @JavascriptInterface
+              public void clear() {
+                if (pending != null) pending.delete();
+                pending = null;
+                pendingName = "";
               }
-            }
 
-            @ActivityCallback
-            private void saveDone(PluginCall call, ActivityResult result) {
-              try {
-                JSObject o = new JSObject();
-                Intent d = result == null ? null : result.getData();
-                if (call == null || d == null || d.getData() == null || result.getResultCode() != Activity.RESULT_OK) {
-                  o.put("saved", false);
-                  if (call != null) call.resolve(o);
-                  return;
+              @JavascriptInterface
+              public String takeAuth() {
+                String u = authUrl;
+                authUrl = "";
+                try {
+                  return new JSONObject().put("url", u).toString();
+                } catch (Exception e) {
+                  return "{}";
                 }
-                try (OutputStream os = getContext().getContentResolver().openOutputStream(d.getData())) {
-                  os.write(saveBytes);
+              }
+
+              @JavascriptInterface
+              public void openUrl(final String url) {
+                runOnUiThread(() -> {
+                  try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                  } catch (Exception ignored) {}
+                });
+              }
+
+              @JavascriptInterface
+              public void exitApp() {
+                runOnUiThread(() -> finish());
+              }
+
+              @JavascriptInterface
+              public void share(final String name, final String mime, final String b64, final String cb) {
+                new Thread(() -> {
+                  try {
+                    byte[] b = Base64.decode(b64, Base64.DEFAULT);
+                    File dir = new File(getCacheDir(), "share");
+                    dir.mkdirs();
+                    File f = new File(dir, name.replaceAll("[^A-Za-z0-9._-]", "_"));
+                    try (FileOutputStream fo = new FileOutputStream(f)) {
+                      fo.write(b);
+                    }
+                    final Uri u = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".yalinshare", f);
+                    final Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType(mime);
+                    i.putExtra(Intent.EXTRA_STREAM, u);
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    runOnUiThread(() -> {
+                      try {
+                        startActivity(Intent.createChooser(i, name));
+                        jsCb(cb, "{\"ok\":true}");
+                      } catch (Exception e) {
+                        jsCb(cb, err(e));
+                      }
+                    });
+                  } catch (Throwable e) {
+                    jsCb(cb, err(e));
+                  }
+                }).start();
+              }
+
+              @JavascriptInterface
+              public void save(final String name, final String mime, final String b64, final String cb) {
+                try {
+                  saveBytes = Base64.decode(b64, Base64.DEFAULT);
+                  saveCb = cb;
+                  runOnUiThread(() -> {
+                    try {
+                      Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                      i.addCategory(Intent.CATEGORY_OPENABLE);
+                      i.setType(mime);
+                      i.putExtra(Intent.EXTRA_TITLE, name);
+                      startActivityForResult(i, RC_SAVE);
+                    } catch (Exception e) {
+                      jsCb(cb, err(e));
+                    }
+                  });
+                } catch (Throwable e) {
+                  jsCb(cb, err(e));
                 }
-                o.put("saved", true);
-                call.resolve(o);
-              } catch (Exception e) {
-                if (call != null) call.reject(String.valueOf(e.getMessage()));
+              }
+
+              @JavascriptInterface
+              public void googleSignIn(final String clientId, final String cb) {
+                runOnUiThread(() -> {
+                  try {
+                    googleImpl(clientId, cb);
+                  } catch (Throwable t) {
+                    jsCb(cb, err(t));
+                  }
+                });
               }
             }
           }
           EOF
+          cat > $D/YalinFileProvider.java <<'EOF'
+          package com.yalin.dwg;
+
+          import androidx.core.content.FileProvider;
+
+          public class YalinFileProvider extends FileProvider {}
+          EOF
+          mkdir -p android/app/src/main/res/xml
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<paths><cache-path name="share" path="share/"/></paths>' > android/app/src/main/res/xml/yalin_paths.xml
+          sed -i 's/minSdkVersion = 22/minSdkVersion = 23/' android/variables.gradle
+          echo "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" | base64 -d > android/app/yalin.keystore
           python3 - <<'EOF'
+          import re
           p = 'android/app/src/main/AndroidManifest.xml'
           s = open(p, encoding='utf-8').read()
           mimes = ['application/acad','application/x-acad','application/autocad_dwg','application/x-autocad','application/dwg','application/x-dwg','application/x-dwf','image/vnd.dwg','image/x-dwg','application/dxf','application/x-dxf','image/vnd.dxf','image/x-dxf','drawing/x-dwf','application/octet-stream']
           d = ''.join('<data android:mimeType="%s"/>' % m for m in mimes)
           view = '<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="content"/><data android:scheme="file"/>' + d + '</intent-filter>'
           send = '<intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/>' + d + '</intent-filter>'
-          i = s.index('</intent-filter>') + len('</intent-filter>')
           auth = '<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="yalin" android:host="auth"/></intent-filter>'
-          open(p, 'w', encoding='utf-8').write(s[:i] + view + send + auth + s[i:])
+          i = s.index('</intent-filter>') + len('</intent-filter>')
+          s = s[:i] + view + send + auth + s[i:]
+          prov = '<provider android:name=".YalinFileProvider" android:authorities="${applicationId}.yalinshare" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/yalin_paths"/></provider>'
+          s = s.replace('</application>', prov + '</application>', 1)
+          open(p, 'w', encoding='utf-8').write(s)
+          g = 'android/app/build.gradle'
+          t = open(g, encoding='utf-8').read()
+          dep = 'dependencies {'
+          k = t.rindex(dep)
+          t = t[:k] + dep + '\n    implementation "androidx.credentials:credentials:1.3.0"\n    implementation "androidx.credentials:credentials-play-services-auth:1.3.0"\n    implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"' + t[k+len(dep):]
+          sign = 'android {\n    signingConfigs {\n        debug {\n            storeFile file("yalin.keystore")\n            storePassword "yalin123"\n            keyAlias "yalin"\n            keyPassword "yalin123"\n        }\n    }'
+          t = re.sub(r'(?m)^android \{', lambda m: sign, t, count=1)
+          open(g, 'w', encoding='utf-8').write(t)
           EOF
       - name: İkonu hazırla
         run: |
