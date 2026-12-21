@@ -173,7 +173,13 @@ jobs:
 
             private void googleImpl(final String clientId, final String cb) throws Exception {
               Class<?> cmC = Class.forName("androidx.credentials.CredentialManager");
-              Object cm = cmC.getMethod("create", Context.class).invoke(null, this);
+              Object cm;
+              try {
+                cm = cmC.getMethod("create", Context.class).invoke(null, this);
+              } catch (NoSuchMethodException nsm) {
+                Object comp = cmC.getField("Companion").get(null);
+                cm = comp.getClass().getMethod("create", Context.class).invoke(comp, this);
+              }
               Class<?> bC = Class.forName("com.google.android.libraries.identity.googleid.GetGoogleIdOption$Builder");
               Object b = bC.getConstructor().newInstance();
               b = bC.getMethod("setFilterByAuthorizedAccounts", boolean.class).invoke(b, false);
@@ -400,4 +406,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk Yalin.apk
-          gh release create "apk-${{ github.run_number }}" Yalin.apk --title "Yalın APK ${{ github.run_number }}" --notes "Otomatik derlendi"
+          gh release create "apk-${{ github.run_number }}-${{ github.run_attempt }}" Yalin.apk --title "Yalın APK ${{ github.run_number }}.${{ github.run_attempt }}" --notes "Otomatik derlendi"
