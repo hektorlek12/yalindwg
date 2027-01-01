@@ -133,6 +133,7 @@ select{font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px so
 .swatch{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);flex:none}.swatch.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
 .sec{font-weight:700;color:var(--mute);font-size:12.5px;margin:18px 4px 0;text-transform:uppercase;letter-spacing:.5px}
 .gbtn{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff!important;color:#222!important;border:0!important}
+#tools button[data-id=areaAuto],#tools button[data-id=area]{flex:1 0 46%;font-size:18px;font-weight:750;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff}
 #top .txtb{width:auto;min-width:56px;padding:0 12px;font-size:13px;font-weight:650}
 #tabs .tab{flex:1 0 auto;padding-left:14px;padding-right:14px;white-space:nowrap}
 
@@ -536,13 +537,13 @@ self.onmessage = async ev => {
 };
 `;
 const WSRC = 'let prims = [];\n' + SHARED + '\n' + WORKER_TAIL;
-let wk = null, wkId = 0; const wkWait = new Map(); let cornersMsg = null, cornerId = 0, cornerHolder = null;
+let wk = null, wkId = 0; const wkWait = new Map(); let cornersMsg = null, cornerId = 0, cornerHolder = null, cacheKey = '';
 function useCorners(){ if (cornersMsg && cornersMsg.id === cornerId && cornerHolder === prims){ const a = cornersMsg.corners; a._n = prims.length; cornerCache = a; cornerFor = prims; cornerLayers = '*'; } }
 function getWorker(){
   if (wk !== null) return wk || null;
   try {
     wk = new Worker(URL.createObjectURL(new Blob([WSRC], {type:'text/javascript'})));
-    wk.onmessage = e => { if (e.data.type === 'corners'){ cornersMsg = e.data; useCorners(); return; } const f = wkWait.get(e.data.id); if (f){ wkWait.delete(e.data.id); if (e.data.error) f.rej(new Error(e.data.error)); else f.res(e.data); } };
+    wk.onmessage = e => { if (e.data.type === 'corners'){ cornersMsg = e.data; useCorners(); if (cacheKey){ const ck2 = cacheKey + ':c', arr = e.data.corners; idle(() => idbSet(ck2, arr).catch(() => {})); } return; } const f = wkWait.get(e.data.id); if (f){ wkWait.delete(e.data.id); if (e.data.error) f.rej(new Error(e.data.error)); else f.res(e.data); } };
     wk.onerror = () => { for (const f of wkWait.values()) f.rej(new Error('worker')); wkWait.clear(); wk = false; };
   } catch (_) { wk = false; }
   return wk || null;
@@ -567,7 +568,8 @@ function friendly(err, fallback){
   return fallback || 'Bir sorun oluştu. Tekrar dene.';
 }
 function busy(t){ const b = $('busy'); if (!b) return; $('busyT').textContent = t || ''; b.style.display = t ? 'flex' : 'none'; }
-function note(t){ const m = $('msg'); m.textContent = t; m.style.display = t ? 'block' : 'none'; clearTimeout(noteT); if (t) noteT = setTimeout(() => { m.style.display = 'none'; }, 7000); }
+function noteShow(t){ const m = $('msg'); m.textContent = t; m.style.display = t ? 'block' : 'none'; clearTimeout(noteT); if (t) noteT = setTimeout(() => { m.style.display = 'none'; }, 4000); }
+function note(t){ if (!t){ noteShow(''); return; } console.warn(t); }
 
 /* ---------- dosya aç ---------- */
 let curName = '';
@@ -619,7 +621,26 @@ function parseDXF(txt){
   }
 }
 
+const CONV_VER = 'v7';
+function fastHash(buf){ const u = new Uint32Array(buf, 0, buf.byteLength >> 2); let h = (2166136261 ^ buf.byteLength) >>> 0; const step = Math.max(1, u.length >> 15); for (let i=0;i<u.length;i+=step) h = Math.imul(h ^ u[i], 16777619) >>> 0; return h.toString(16); }
+async function cacheGet(k){ try { return await idbGet(k); } catch(_){ return null; } }
+function cachePut(k, rec){
+  idle(async () => {
+    try {
+      await idbSet(k, rec);
+      let idx = (await idbGet('pcache')) || []; idx = idx.filter(x => x !== k); idx.unshift(k);
+      while (idx.length > 6){ const o = idx.pop(); await idbSet(o, null); await idbSet(o + ':c', null); }
+      await idbSet('pcache', idx);
+    } catch(_){}
+  });
+}
+let loadBusy = false, lastOpen = {n:'', t:0};
 async function loadFile(name, buf, fromCloud, rowId){
+  const now = Date.now(); if (loadBusy || (lastOpen.n === name && now - lastOpen.t < 1500)) return;
+  loadBusy = true; lastOpen = {n:name, t:now};
+  try { return await loadFileImpl(name, buf, fromCloud, rowId); } finally { loadBusy = false; lastOpen.t = Date.now(); }
+}
+async function loadFileImpl(name, buf, fromCloud, rowId){
   note('');
   const oldP = prims, oldL = layers;
   busy('“' + name + '” açılıyor…'); await tick();
@@ -627,8 +648,10 @@ async function loadFile(name, buf, fromCloud, rowId){
     prims = []; layers = new Map();
     if (/\.dxf$/i.test(name)){ parseDXF(new TextDecoder().decode(buf)); }
     else {
-      let r = null;
-      try { r = await parseDwgOff(buf); } catch (e) { if (/okunamad/.test(String((e && e.message) || e))) throw e; r = null; }
+      let r = null; const ck = 'p:' + CONV_VER + ':' + name + ':' + buf.byteLength + ':' + fastHash(buf), hit = await cacheGet(ck);
+      cacheKey = '';
+      if (hit && hit.prims && hit.prims.length){ r = {prims:hit.prims, layers:hit.layers, iu:hit.iu, id:-1}; const cc = await cacheGet(ck + ':c'); if (cc){ cc._n = hit.prims.length; cornersMsg = {id:-1, corners:cc}; } else cornersMsg = null; }
+      else try { r = await parseDwgOff(buf); if (r && r.prims.length <= 300000){ cachePut(ck, {prims:r.prims, layers:r.layers, iu:r.iu}); cacheKey = ck; } } catch (e) { if (/okunamad/.test(String((e && e.message) || e))) throw e; r = null; }
       if (r){
         prims = r.prims; cornerId = r.id; cornerHolder = prims; cornerCache = null; useCorners(); for (const [n, on, c] of r.layers) layers.set(n, {on, color:c});
         if (UINS[r.iu]){ drawUnit = UINS[r.iu]; unitsChanged(); }
@@ -650,7 +673,7 @@ async function loadFile(name, buf, fromCloud, rowId){
   } catch (err) {
     prims = oldP; layers = oldL;
     console.error(err);
-    note(friendly(err, 'Dosya açılamadı. Dosya bozuk ya da desteklenmeyen bir sürümde olabilir.'));
+    noteShow('Bu dosya açılamadı.');
     busy(''); return;
   }
   busy('Çizim hazırlanıyor…'); await tick();
@@ -666,7 +689,7 @@ async function loadFile(name, buf, fromCloud, rowId){
 }
 $('f').addEventListener('change', async ev => {
   const file = ev.target.files[0]; ev.target.value = ''; if (!file) return;
-  if (!/\.(dwg|dxf)$/i.test(file.name)) { note('Yalnızca .dwg ve .dxf dosyaları açılıyor.'); return; }
+  if (!/\.(dwg|dxf)$/i.test(file.name)) { noteShow('Yalnızca .dwg ve .dxf dosyaları açılıyor.'); return; }
   loadFile(file.name, await file.arrayBuffer(), false);
 });
 
@@ -953,7 +976,7 @@ async function checkIncoming(){
     if (!/\.(dwg|dxf)$/i.test(name)){
       if (String.fromCharCode(out[0], out[1], out[2], out[3]) === 'AC10') name += '.dwg';
       else if (/SECTION/.test(new TextDecoder().decode(out.subarray(0, 400)))) name += '.dxf';
-      else { note('Yalnızca .dwg ve .dxf dosyaları açılıyor.'); return false; }
+      else { noteShow('Yalnızca .dwg ve .dxf dosyaları açılıyor.'); return false; }
     }
     gotFile = true; hideWelcome(); hideHome();
     await loadFile(name, out.buffer, false);
@@ -1092,11 +1115,11 @@ async function googleLogin(){
       try { for (const id of ids){ r = await np.googleSignIn({clientId: id}); if (r && (r.idToken || r.cancelled)) break; } } finally { busy(''); }
       if (r && r.idToken){ const { error } = await sb.auth.signInWithIdToken({provider:'google', token:r.idToken}); if (error) throw error; return; }
       if (r && r.cancelled) return;
-      note(gErr(r && r.error)); return;
+      noteShow(gErr(r && r.error)); return;
     }
     const { error } = await sb.auth.signInWithOAuth({provider:'google', options:{redirectTo: location.origin + location.pathname}});
     if (error) throw error;
-  } catch (e) { note(friendly(e, 'Google ile giriş yapılamadı.')); }
+  } catch (e) { noteShow('Google ile giriş yapılamadı.'); }
 }
 async function handleAuthUrl(){
   const np = getNP(); if (!np || !np.takeAuth || !sb) return;
@@ -1176,11 +1199,11 @@ function renderProfile(){
   const inp = (label, type, val) => { const l = document.createElement('div'); l.className = 'sec'; l.textContent = label; box.append(l); const i = document.createElement('input'); i.className = 'pin'; i.type = type; i.value = val || ''; i.autocomplete = 'off'; box.append(i); return i; };
   const done = (x, t) => { const o = x.textContent; x.textContent = t; setTimeout(() => { x.textContent = o; }, 1800); };
   const iName = inp('Kullanıcı adı', 'text', (user.user_metadata && (user.user_metadata.name || user.user_metadata.full_name)) || '');
-  const bName = btn('Adı kaydet', async () => { const { error } = await sb.auth.updateUser({data:{name: iName.value.trim()}}); if (error) note(friendly(error, 'Kaydedilemedi.')); else { done(bName, 'Kaydedildi ✓'); nm.textContent = iName.value.trim() || 'Kullanıcı'; } });
+  const bName = btn('Adı kaydet', async () => { const { error } = await sb.auth.updateUser({data:{name: iName.value.trim()}}); if (error) noteShow(friendly(error, 'Kaydedilemedi.')); else { done(bName, 'Kaydedildi ✓'); nm.textContent = iName.value.trim() || 'Kullanıcı'; } });
   const iMail = inp('E-posta', 'email', user.email);
-  const bMail = btn('E-postayı güncelle', async () => { const { error } = await sb.auth.updateUser({email: iMail.value.trim()}); if (error) note(friendly(error, 'Güncellenemedi.')); else done(bMail, 'Onay e-postası gönderildi ✓'); });
+  const bMail = btn('E-postayı güncelle', async () => { const { error } = await sb.auth.updateUser({email: iMail.value.trim()}); if (error) noteShow(friendly(error, 'Güncellenemedi.')); else done(bMail, 'Onay e-postası gönderildi ✓'); });
   const iPw = inp('Yeni şifre', 'password', ''); addEye(iPw);
-  const bPw = btn('Şifreyi güncelle', async () => { if (iPw.value.length < 6){ note('Şifre en az 6 karakter olmalı.'); return; } const { error } = await sb.auth.updateUser({password: iPw.value}); if (error) note(friendly(error, 'Güncellenemedi.')); else { iPw.value = ''; done(bPw, 'Güncellendi ✓'); } });
+  const bPw = btn('Şifreyi güncelle', async () => { if (iPw.value.length < 6){ noteShow('Şifre en az 6 karakter olmalı.'); return; } const { error } = await sb.auth.updateUser({password: iPw.value}); if (error) noteShow(friendly(error, 'Güncellenemedi.')); else { iPw.value = ''; done(bPw, 'Güncellendi ✓'); } });
   btn('Ayarlar', () => showSheet('units'));
   btn('Çıkış yap', async () => { if (sb) await sb.auth.signOut(); closeAll(); }, 'out');
 }
@@ -1709,6 +1732,99 @@ function cornerSet(){
   }
   const res = Float64Array.from(out); res._n = prims.length; cornerCache = res; cornerFor = prims; cornerLayers = vsig; return res;
 }
+
+let snapC = null;
+function snapIndex(){
+  const sc = view.s, vx = view.x, vy = view.y, vs = [...layers].map(([k,v]) => k + (v.on ? 1 : 0)).join('|');
+  if (snapC && snapC.prims === prims && snapC.n === prims.length && snapC.sc === sc && snapC.vx === vx && snapC.vy === vy && snapC.vs === vs) return snapC;
+  const cw = cv.width/dpr, ch = cv.height/dpr; let M = 700, S = null;
+  for (let pass = 0; pass < 4; pass++){
+    S = []; let over = false; const X0 = -M, X1 = cw + M, Y0 = -M, Y1 = ch + M;
+    for (const p of prims){
+      if (p.k !== 'p' || !vis(p)) continue;
+      const b = bboxOf(p), x0 = b[0]*sc+vx, x1 = b[2]*sc+vx, y0 = -b[3]*sc+vy, y1 = -b[1]*sc+vy;
+      if (x1 < X0 || x0 > X1 || y1 < Y0 || y0 > Y1) continue;
+      const pts = p.pts, n = pts.length, m = p.closed ? n : n-1;
+      let px = pts[0][0]*sc+vx, py = -pts[0][1]*sc+vy;
+      for (let i=0;i<m;i++){
+        const q = pts[(i+1)%n], qx = q[0]*sc+vx, qy = -q[1]*sc+vy;
+        if (!((px < X0 && qx < X0) || (px > X1 && qx > X1) || (py < Y0 && qy < Y0) || (py > Y1 && qy > Y1))) S.push(px, py, qx, qy);
+        px = qx; py = qy;
+      }
+      if (S.length > 480000){ over = true; break; }
+    }
+    if (!over) break; M = M/2;
+  }
+  const n = S.length/4, CS = 48, grid = new Map();
+  for (let i=0;i<n;i++){
+    const ax = S[4*i], ay = S[4*i+1], bx = S[4*i+2], by = S[4*i+3];
+    const c0 = Math.floor(Math.min(ax,bx)/CS), c1 = Math.floor(Math.max(ax,bx)/CS), r0 = Math.floor(Math.min(ay,by)/CS), r1 = Math.floor(Math.max(ay,by)/CS);
+    if ((c1-c0+1)*(r1-r0+1) > 400) { const k = 'L'; let a = grid.get(k); if (!a){ a = []; grid.set(k, a); } a.push(i); continue; }
+    for (let r=r0;r<=r1;r++) for (let c=c0;c<=c1;c++){ const k = r*100003 + c; let a = grid.get(k); if (!a){ a = []; grid.set(k, a); } a.push(i); }
+  }
+  snapC = {prims, n:prims.length, sc, vx, vy, vs, S, N:n, grid, CS}; return snapC;
+}
+function smartSnap(sx, sy){
+  const R = 34, C = snapIndex(), S = C.S, n = C.N, CS = C.CS;
+  const dseg = (i) => { const x1 = S[4*i], y1 = S[4*i+1], dx = S[4*i+2]-x1, dy = S[4*i+3]-y1, l = dx*dx + dy*dy; let t = l ? ((sx-x1)*dx + (sy-y1)*dy)/l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; return Math.hypot(sx - x1 - t*dx, sy - y1 - t*dy); };
+  const P0 = tp.length ? toScr(tp[tp.length-1][0], tp[tp.length-1][1]) : null, F0 = tp.length >= 2 ? toScr(tp[0][0], tp[0][1]) : null;
+  let best = null, bs = Infinity;
+  const cand = (x, y, score) => { if (score < bs){ bs = score; best = [x, y]; } };
+  if (F0){ const dd = Math.hypot(F0[0]-sx, F0[1]-sy); if (dd <= R*1.5) cand(F0[0], F0[1], dd - (tp.length >= 3 ? 16 : 8)); }
+  const seen = new Set(), G = [];
+  const take = a => { if (!a) return; for (const i of a){ if (seen.has(i)) continue; seen.add(i); const d = dseg(i); if (d <= R) G.push([d, i]); } };
+  take(C.grid.get('L'));
+  for (let r = Math.floor((sy-R)/CS); r <= Math.floor((sy+R)/CS); r++) for (let c = Math.floor((sx-R)/CS); c <= Math.floor((sx+R)/CS); c++) take(C.grid.get(r*100003 + c));
+  if (!G.length) return best ? toWld(best[0], best[1]) : null;
+  G.sort((a,b) => a[0]-b[0]); if (G.length > 10) G.length = 10;
+  const isFree = (ex, ey, self) => {
+    const cx = Math.floor(ex/CS), cy = Math.floor(ey/CS);
+    for (let r=cy-1;r<=cy+1;r++) for (let c=cx-1;c<=cx+1;c++){ const a = C.grid.get(r*100003 + c); if (!a) continue; for (const i of a){ if (i === self) continue; if ((Math.abs(S[4*i]-ex) < 0.8 && Math.abs(S[4*i+1]-ey) < 0.8) || (Math.abs(S[4*i+2]-ex) < 0.8 && Math.abs(S[4*i+3]-ey) < 0.8)) return false; } }
+    return true;
+  };
+  for (const [d0, gi] of G){
+    const gx1 = S[4*gi], gy1 = S[4*gi+1], gx2 = S[4*gi+2], gy2 = S[4*gi+3], rx = gx2-gx1, ry = gy2-gy1, rl = Math.hypot(rx, ry);
+    if (rl < 1e-9) continue;
+    for (const [ex, ey, ox, oy] of [[gx1, gy1, gx2, gy2], [gx2, gy2, gx1, gy1]]){
+      const dd = Math.hypot(ex - sx, ey - sy); if (dd <= R + 4) cand(ex, ey, dd - 3);
+      if (P0 && Math.abs(ox - P0[0]) < 0.8 && Math.abs(oy - P0[1]) < 0.8 && dd <= R*2) cand(ex, ey, dd - 12);
+    }
+    if (P0 && Math.hypot(P0[0]-sx, P0[1]-sy) > 20){
+      if (Math.abs(ry) > 1e-9){ const t = (P0[1]-gy1)/ry; if (t >= -0.01 && t <= 1.01){ const x = gx1 + t*rx, dd = Math.hypot(x - sx, P0[1] - sy); if (dd <= R) cand(x, P0[1], dd + 2); } }
+      if (Math.abs(rx) > 1e-9){ const t = (P0[0]-gx1)/rx; if (t >= -0.01 && t <= 1.01){ const y = gy1 + t*ry, dd = Math.hypot(P0[0] - sx, y - sy); if (dd <= R) cand(P0[0], y, dd + 2); } }
+      const tf = ((P0[0]-gx1)*rx + (P0[1]-gy1)*ry)/(rl*rl); if (tf >= 0 && tf <= 1){ const fx = gx1 + tf*rx, fy = gy1 + tf*ry, dd = Math.hypot(fx - sx, fy - sy); if (dd <= R && Math.hypot(fx-P0[0], fy-P0[1]) > 8) cand(fx, fy, dd + 4); }
+    }
+    { const mx = (gx1+gx2)/2, my = (gy1+gy2)/2, dd = Math.hypot(mx - sx, my - sy); if (dd <= R) cand(mx, my, dd + 14); }
+    let t0 = ((sx-gx1)*rx + (sy-gy1)*ry)/(rl*rl); t0 = t0 < 0 ? 0 : t0 > 1 ? 1 : t0;
+    cand(gx1 + t0*rx, gy1 + t0*ry, d0 + 24);
+    for (let li=0; li<n; li++){
+      if (li === gi) continue;
+      const lx1 = S[4*li], ly1 = S[4*li+1], sx2 = S[4*li+2]-lx1, sy2 = S[4*li+3]-ly1;
+      const ll2 = sx2*sx2 + sy2*sy2; if (ll2 < 36) continue;
+      const cr = (sx-lx1)*sy2 - (sy-ly1)*sx2; if (cr*cr > (R+6)*(R+6)*ll2) continue;
+      const ll = Math.sqrt(ll2), den = rx*sy2 - ry*sx2; if (Math.abs(den) < 0.12*rl*ll) continue;
+      const qx = lx1-gx1, qy = ly1-gy1, t = (qx*sy2 - qy*sx2)/den, u = (qx*ry - qy*rx)/den;
+      const px = gx1 + t*rx, py = gy1 + t*ry, dd = Math.hypot(px - sx, py - sy); if (dd > R + 6) continue;
+      const gapG = t < 0 ? -t*rl : t > 1 ? (t-1)*rl : 0, gapL = u < 0 ? -u*ll : u > 1 ? (u-1)*ll : 0;
+      if (gapG > 30 || gapL > 900) continue;
+      if (gapL > 0.5){ const ex = u < 0 ? lx1 : lx1 + sx2, ey = u < 0 ? ly1 : ly1 + sy2; if (!isFree(ex, ey, li)) continue; }
+      cand(px, py, dd + (gapL > 0.5 ? 3 + gapL*0.002 : 0));
+    }
+  }
+  return best ? toWld(best[0], best[1]) : null;
+}
+
+function inPoly(w, pts){ let c = false; for (let i=0, j=pts.length-1; i<pts.length; j=i++){ const a = pts[i], b = pts[j]; if ((a[1] > w[1]) !== (b[1] > w[1]) && w[0] < (b[0]-a[0])*(w[1]-a[1])/(b[1]-a[1]) + a[0]) c = !c; } return c; }
+function regionAt(w){
+  let best = null, ba = Infinity;
+  const test = (pts, bb) => { if (pts.length < 3 || w[0] < bb[0] || w[0] > bb[2] || w[1] < bb[1] || w[1] > bb[3]) return; if (!inPoly(w, pts)) return; const a = Math.abs(area(pts)); if (a > 0 && a < ba){ ba = a; best = pts; } };
+  for (const p of prims){
+    if (!vis(p)) continue;
+    if (p.k === 'p'){ const n = p.pts.length; const cl = p.closed || (n > 3 && Math.hypot(p.pts[0][0]-p.pts[n-1][0], p.pts[0][1]-p.pts[n-1][1]) < 1e-6); if (cl) test(p.pts, bboxOf(p)); }
+    else if (p.k === 'h'){ for (const lp of (p.loops || [])){ let a=1e300,b=1e300,c=-1e300,d=-1e300; for (const q of lp){ if(q[0]<a)a=q[0]; if(q[0]>c)c=q[0]; if(q[1]<b)b=q[1]; if(q[1]>d)d=q[1]; } test(lp, [a,b,c,d]); } }
+  }
+  return best;
+}
 function nearestVertex(sx,sy){
   let best = null, bd = Infinity; const sc = view.s, vx = view.x, vy = view.y;
   if (ptMode === 'corner'){
@@ -1747,7 +1863,7 @@ function keepStatus(){
 }
 function snap(sx,sy){
   const last = tp[tp.length-1];
-  if (MEAS.includes(tool)){ const c = nearestVertex(sx,sy); if (c) return c; }
+  if (MEAS.includes(tool)){ const sp = smartSnap(sx,sy); if (sp) return sp; const c = nearestVertex(sx,sy); if (c) return c; }
   if (snapOn){
     let best = null, bd = 18*18;
     for (const p of prims){
@@ -1812,6 +1928,7 @@ function tap(sx, sy){
     if (!p) sel = new Set(); else if (sel.has(p)) sel.delete(p); else sel.add(p);
     status(sel.size ? sel.size + ' nesne seçili.' : HINT.select); draw(); return;
   }
+  if (tool === 'areaAuto'){ const r = regionAt(toWld(sx,sy)); keep = r ? {pts:r.slice(), closed:true, kind:'poly', src:[]} : null; tp = []; if (r) keepStatus(); else status(''); draw(); requestAnimationFrame(draw); return; }
   if (tool === 'group'){
     const p = hit(sx,sy); if (p && p.k === 'p'){ if (sel.has(p)) sel.delete(p); else sel.add(p); }
     let L = 0, A = 0; for (const q of sel){ if (q.k !== 'p') continue; L += perim(q.pts, q.closed); if (q.closed) A += area(q.pts); }
@@ -2042,19 +2159,19 @@ function renderMarks(){
 for (const [k, c] of [['c1',1],['c2',2],['c3',3],['c4',4],['c5',5],['c6',6],['c7',7],['c8',8],['cL','L']]) act[k] = () => setColor(c);
 act.bul = findText; act.bulNext = findNext; act.yerimEkle = addMark; act.yerimler = () => showSheet('marks'); act.katman = () => showSheet('layers');
 const TABS = {
+  'Ölç': [['area','Alan'],['areaAuto','Otomatik alan'],['areaRect','Dikdörtgen alan'],['areaTri','Üçgen alan'],['dist','Mesafe'],['distc','Sürekli'],['group','Grup'],['facade','Cephe'],['arcl','Yay uzunluğu'],['objlen','Nesne ölçümü'],['angle','Açı'],['coord','Koordinat']],
   'Düzenle': [['select','Seç'],['move','Taşı'],['copy','Kopyala'],['rotate','Döndür'],['scale','Ölçekle'],['del','Sil'],['all','Tümünü seç']],
   'Çiz': [['line','Çizgi'],['pline','Çoklu çizgi'],['rect','Dikdörtgen'],['circle','Daire'],['text','Yazı']],
-  'Ölç': [['dist','Mesafe'],['distc','Sürekli'],['group','Grup'],['facade','Cephe'],['arcl','Yay uzunluğu'],['area','Alan'],['areaRect','Dikdörtgen alan'],['areaTri','Üçgen alan'],['objlen','Nesne ölçümü'],['angle','Açı'],['coord','Koordinat']],
   'Boyut': [['dimA','Hizalı / doğrusal'],['dimR','Yarıçap'],['dimD','Çap'],['dimAng','Açı etiketi']],
   'Renk': [['c1','Kırmızı'],['c2','Sarı'],['c3','Yeşil'],['c4','Turkuaz'],['c5','Mavi'],['c6','Eflatun'],['c7','Beyaz / siyah'],['c8','Gri'],['cL','Katman rengi']],
   'Alet': [['bul','Yazı bul'],['bulNext','Sonrakini bul'],['yerimEkle','Yer imi ekle'],['yerimler','Yer imleri'],['katman','Katmanlar']],
   'Dosya': [['dwgKaydet','Telefona kaydet (DWG)'],['dwgPaylas','Paylaş (DWG)'],['paylas','Paylaş (DXF)'],['paylasPng','Paylaş (PNG)'],['dxf','Telefona kaydet (DXF)'],['png','Telefona kaydet (PNG)'],['cloud','Buluta kaydet']]
 };
-let curTab = 'Düzenle'; const toolBtns = {};
+let curTab = 'Ölç'; const toolBtns = {};
 function buildTools(){
   const bar = $('tools'); bar.textContent = ''; for (const k in toolBtns) delete toolBtns[k];
   for (const [id,label] of TABS[curTab]){
-    const b = document.createElement('button'); b.className = 'tb' + (id === tool ? ' on' : ''); b.textContent = label;
+    const b = document.createElement('button'); b.className = 'tb' + (id === tool ? ' on' : ''); b.textContent = label; b.dataset.id = id;
     b.onclick = () => act[id] ? act[id]() : setTool(id); toolBtns[id] = b; bar.append(b);
   }
 }
